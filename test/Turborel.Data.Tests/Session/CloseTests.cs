@@ -1,8 +1,9 @@
 // A connection's end (RULES.md D25) [CLIENT Connecting] [PROTOCOL
-// Terminate 'X']: a transaction open is rolled back before Terminate,
-// whatever SESSION.COMMIT_AT_END says; a copy under way is abandoned
-// first; a connection outside a transaction sends Terminate alone; a
-// ROLLBACK that fails on a working connection fails the end.
+// Terminate 'X']: closed or disposed, a transaction open is rolled back
+// before Terminate, whatever SESSION.COMMIT_AT_END says, a copy under way
+// abandoned first, and a ROLLBACK that fails on a working connection
+// fails the close; an explicit Terminate leaves the transaction to
+// SESSION.COMMIT_AT_END.
 
 using System;
 using System.Threading.Tasks;
@@ -48,7 +49,7 @@ public sealed class CloseTests
         await server.PlayedAsync();
     }
 
-    /// <summary>Outside a transaction Terminate goes alone; a ROLLBACK refused on a working connection fails TerminateAsync, nothing ended, and a dispose after ends it all the same.</summary>
+    /// <summary>A ROLLBACK refused on a working connection fails CloseAsync, nothing ended; a dispose after ends it all the same.</summary>
     /// <returns>The task.</returns>
     [Fact]
     [Verifies("[CLIENT Connecting]")]
@@ -66,9 +67,30 @@ public sealed class CloseTests
         });
         NativeConnection c = await ConnectAsync(server);
         _ = await c.QueryAsync("VALUES 1", TestContext.Current.CancellationToken);
-        Assert.Equal("25000", (await Assert.ThrowsAsync<TurborelException>(() => c.TerminateAsync(TestContext.Current.CancellationToken))).SqlState);
+        Assert.Equal("25000", (await Assert.ThrowsAsync<TurborelException>(() => c.CloseAsync(TestContext.Current.CancellationToken))).SqlState);
         Assert.False(c.IsLost);
         await c.DisposeAsync();
+        await server.PlayedAsync();
+    }
+
+    /// <summary>An explicit Terminate with a transaction open sends Terminate alone, leaving the transaction to SESSION.COMMIT_AT_END.</summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL Terminate 'X']")]
+    [Verifies("[CLIENT Connecting]")]
+    public async Task TerminateLeavesTheTransactionToTheSession()
+    {
+        await using var server = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync();
+            _ = await peer.ExpectAsync(RequestKinds.Query);
+            await peer.WriteAsync('K', Replies.Complete(active: true));
+            _ = await peer.ExpectAsync(RequestKinds.Terminate);
+        });
+        NativeConnection c = await ConnectAsync(server);
+        _ = await c.QueryAsync("INSERT INTO T VALUES (1)", TestContext.Current.CancellationToken);
+        await c.TerminateAsync(TestContext.Current.CancellationToken);
+        Assert.True(c.IsLost);
         await server.PlayedAsync();
     }
 

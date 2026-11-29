@@ -293,15 +293,13 @@ public sealed class ConnectLiveTests(LiveServer server)
     }
 
     /// <summary>
-    /// Terminate ends the session with its transaction rolled back first,
-    /// whether SESSION.COMMIT_AT_END is ON, which would commit it, or OFF,
-    /// so another session sees nothing of it (RULES.md D25).
+    /// Terminate ends the session's transaction as SESSION.COMMIT_AT_END
+    /// says: committed while it is ON, rolled back once it is OFF.
     /// </summary>
     [Fact]
     [Verifies("[PROTOCOL Terminate 'X']")]
     [Verifies("[CLIENT Connecting]")]
-    [Verifies("[DESIGN] D25")]
-    public async Task TerminateRollsBackWhateverTheSessionSays()
+    public async Task TerminateEndsTheTransactionAsTheSessionSays()
     {
         server.Require();
         string table = "ENDED_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
@@ -319,9 +317,65 @@ public sealed class ConnectLiveTests(LiveServer server)
 
         await owner.SendAsync(new Request.Query($"SELECT N FROM {table}", Ends: true, []), TestContext.Current.CancellationToken);
         Assert.IsType<Reply.Description>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
+        Reply.Rows rows = Assert.IsType<Reply.Rows>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("1", Assert.Single(rows.Batch)[0]?.ToString());
         Assert.IsType<Reply.Complete>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
         await QueryAsync(owner, $"DROP TABLE {table} CASCADE");
         await owner.TerminateAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// CloseAsync, and a dispose, end the session with its transaction
+    /// rolled back first, whether SESSION.COMMIT_AT_END is ON, which an
+    /// explicit Terminate would commit by, or OFF, so another session sees
+    /// nothing of it (RULES.md D25).
+    /// </summary>
+    [Fact]
+    [Verifies("[CLIENT Connecting]")]
+    [Verifies("[DESIGN] D25")]
+    public async Task CloseRollsBackWhateverTheSessionSays()
+    {
+        server.Require();
+        string table = "CLOSED_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        NativeConnection owner = await NativeConnection.ConnectAsync(Tcp, "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken);
+        await QueryAsync(owner, $"CREATE TABLE {table} (N INTEGER)");
+
+        foreach ((string commitAtEnd, int n) in new[] { ("ON", 1), ("OFF", 2), ("ON", 3) })
+        {
+            NativeConnection session = await NativeConnection.ConnectAsync(Tcp, "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken);
+            await QueryAsync(session, $"SET SESSION.COMMIT_AT_END = '{commitAtEnd}'");
+            await QueryAsync(session, $"INSERT INTO {table} VALUES ({n})", ends: false);
+            Assert.True(session.InTransaction);
+            if (n < 3)
+            {
+                await session.CloseAsync(TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                await session.DisposeAsync();
+            }
+        }
+
+        await owner.SendAsync(new Request.Query($"SELECT N FROM {table}", Ends: true, []), TestContext.Current.CancellationToken);
+        Assert.IsType<Reply.Description>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
+        Assert.IsType<Reply.Complete>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
+        await QueryAsync(owner, $"DROP TABLE {table} CASCADE");
+        await owner.TerminateAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A commit at the session's end that fails, of a deferred constraint not satisfied, is Terminate's failure, 40002.</summary>
+    [Fact]
+    [Verifies("[PROTOCOL Terminate 'X']")]
+    [Verifies("[CLIENT Connecting]")]
+    public async Task TerminateGivesAFailingCommitAtTheEnd()
+    {
+        server.Require();
+        string table = "DEFERRED_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        NativeConnection session = await NativeConnection.ConnectAsync(Tcp, "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken);
+        await QueryAsync(session, $"CREATE TABLE {table} (N INTEGER, CONSTRAINT {table}_POSITIVE CHECK (N > 0) INITIALLY DEFERRED)");
+        await QueryAsync(session, $"INSERT INTO {table} VALUES (-1)", ends: false);
+        Assert.True(session.InTransaction);
+        Assert.Equal("40002", (await Assert.ThrowsAsync<TurborelException>(() => session.TerminateAsync(TestContext.Current.CancellationToken))).SqlState);
     }
 
     /// <summary>The connection's attributes in Hello are read by the server, as CONNECTION_ATTRIBUTES shows.</summary>

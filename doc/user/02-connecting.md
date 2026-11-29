@@ -43,10 +43,11 @@ own machine, and only while its operator has set SERVER.TRUST_LOCAL ON.
 A setting the server tells is read with no round trip, as it last told
 it; a statement that changes one is followed by its new value.
 
-`TerminateAsync` ends the session and the connection, a transaction
-open rolled back first, whatever SESSION.COMMIT_AT_END says, so closing
-never commits. Disposing a connection ends it the same way, a failure
-ignored.
+`TerminateAsync` ends the session, its transaction committed or rolled
+back as SESSION.COMMIT_AT_END says, and the connection. `CloseAsync`
+rolls back a transaction open first, whatever the setting says, then
+ends the session, so closing never commits; disposing a connection
+closes it the same way, a failure ignored.
 
 ## Where the server is
 

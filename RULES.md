@@ -501,12 +501,6 @@ Where the driver departs from turborel-client, the reference it follows
   sends every row as CopyData and only its import goes by column: a
   program's text rows, an import's among them, take the faster path
   (D24).
-- Ending a session with a transaction open, `TerminateAsync`, a
-  dispose, a pool's discard and ADO.NET's `Close` roll the transaction
-  back first, where turborel-client's `terminate` leaves it to
-  SESSION.COMMIT_AT_END, ON by default, which commits it: ADO.NET's
-  `Close` rolls back pending work, and a transaction whose ROLLBACK
-  failed must not be committed by the close that follows (D25).
 
 ### This driver's own
 
@@ -780,21 +774,26 @@ need not cast to the column's type as the value itself is assigned.
 #### D25. A connection closed with a transaction open rolls it back, then ends its session
 
 The server ends a session's open transaction as SESSION.COMMIT_AT_END
-says, and it is ON by default, so a Terminate alone commits whatever is
-open. ADO.NET documents that `Close` rolls back pending transactions, and
-a test of the server found a close committing a transaction whose
-ROLLBACK had failed. So `NativeConnection.TerminateAsync` first abandons
-a copy under way and sends ROLLBACK if a transaction is open, then
-Terminate; `DisposeAsync` of a connection not lost does the same,
-ignoring a failure, then closes its stream. Every way a session ends
-goes through them: ADO.NET's `Close`, `Dispose` and `DisposeAsync` of a
-connection unpooled, a pool's discard of a connection and its own
-dispose, and a `TurborelTransaction` disposed without Commit, which
-rolls back itself. A pooled connection given back is reset, its
-transaction rolled back, as before. A ROLLBACK that fails on a
-connection already lost is ignored, as nothing more can be sent; one
-that fails on a working connection fails `TerminateAsync`, the session
-not ended.
+says, ON by default, once the client terminates it, and rolls it back
+if the connection ends otherwise, lost or failed. ADO.NET documents that
+`Close` rolls back pending transactions, so a close must commit
+nothing, whatever the setting says. An explicit
+`NativeConnection.TerminateAsync` keeps the protocol's meaning: it sends
+Terminate alone, the transaction ended as SESSION.COMMIT_AT_END says, a
+failing commit's failure, as 40002, given. `NativeConnection.CloseAsync`
+first abandons a copy under way and sends ROLLBACK if a transaction is
+open, then terminates; a ROLLBACK refused on a working connection fails
+it, the session not ended. `DisposeAsync` of a connection not lost
+closes it so, ignoring a failure, then closes its stream. Every implicit
+end goes through them: ADO.NET's `Close`, `Dispose` and `DisposeAsync`
+of a connection unpooled, a pool's discard of a connection and its own
+dispose; a pooled connection given back is reset, its transaction
+rolled back, and a `TurborelTransaction` disposed without Commit rolls
+back itself. A ROLLBACK that fails on a connection already lost is
+ignored, as nothing more can be sent, and the server rolls the
+transaction back as the connection ends. turborel-client has no close:
+a connection it drops ends without Terminate, rolled back by the
+server, the same end.
 
 ---
 

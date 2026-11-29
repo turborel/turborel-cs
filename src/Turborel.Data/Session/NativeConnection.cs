@@ -224,21 +224,16 @@ public sealed partial class NativeConnection : IAsyncDisposable
         ReadTimeout = _settable ? within : throw ConnectionFailure.Of("[DESIGN] a stream given to open is bounded by its maker");
     }
 
-    /// <summary>
-    /// Ends the session and the connection: a copy under way abandoned and a
-    /// transaction open rolled back first, whatever SESSION.COMMIT_AT_END
-    /// says, as ADO.NET's Close rolls back pending work (RULES.md D25).
-    /// </summary>
+    /// <summary>Ends the session, its transaction as SESSION.COMMIT_AT_END says, and the connection.</summary>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>The task.</returns>
     /// <exception cref="TurborelException">
-    /// The ROLLBACK's failure, the connection kept, nothing ended; a failure
-    /// the server sends before it closes; a connection failure if the server
-    /// does not close within the read timeout, else 60 seconds.
+    /// A failing commit's failure, as 40002, which the server sends before it
+    /// closes; a connection failure if the server does not close within the
+    /// read timeout, else 60 seconds.
     /// </exception>
     public async Task TerminateAsync(CancellationToken cancellationToken = default)
     {
-        await RolledBackAsync(cancellationToken).ConfigureAwait(false);
         await SendAsync(new Request.Terminate(), cancellationToken).ConfigureAwait(false);
         TimeSpan? within = _bounded ? ReadTimeout ?? Timeouts.TerminateWithin : null;
         Reply? last = await Waits.Within("receive", within, LastReplyAsync, cancellationToken).ConfigureAwait(false);
@@ -252,9 +247,27 @@ public sealed partial class NativeConnection : IAsyncDisposable
     }
 
     /// <summary>
-    /// Ends the connection: of one not lost, its session ended as
-    /// <see cref="TerminateAsync"/> ends it, its transaction rolled back
-    /// first, a failure of it ignored; then its stream closed.
+    /// Closes the connection, committing nothing: a copy under way abandoned
+    /// and a transaction open rolled back, whatever SESSION.COMMIT_AT_END
+    /// says, then the session ended by <see cref="TerminateAsync"/>, as
+    /// ADO.NET's Close rolls back pending work (RULES.md D25).
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="TurborelException">
+    /// The ROLLBACK's failure, the connection kept, nothing ended; else as
+    /// <see cref="TerminateAsync"/>'s.
+    /// </exception>
+    public async Task CloseAsync(CancellationToken cancellationToken = default)
+    {
+        await RolledBackAsync(cancellationToken).ConfigureAwait(false);
+        await TerminateAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends the connection: of one not lost, closed as
+    /// <see cref="CloseAsync"/> closes it, a failure ignored; then its
+    /// stream closed.
     /// </summary>
     /// <returns>The task.</returns>
     public async ValueTask DisposeAsync()
@@ -263,7 +276,7 @@ public sealed partial class NativeConnection : IAsyncDisposable
         {
             try
             {
-                await TerminateAsync().ConfigureAwait(false);
+                await CloseAsync().ConfigureAwait(false);
             }
             catch (TurborelException)
             {

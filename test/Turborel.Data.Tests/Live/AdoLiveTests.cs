@@ -229,8 +229,8 @@ public sealed class AdoLiveTests(LiveServer server)
     /// <summary>
     /// A connection closed, or disposed, with a transaction open rolls it
     /// back before its session ends, whatever SESSION.COMMIT_AT_END says, so
-    /// another connection sees nothing of it, pooled or not; a transaction
-    /// disposed without Commit is rolled back too.
+    /// another connection sees nothing of it: unpooled, given back to its
+    /// pool, or discarded by it past its lifetime; a native one disposed.
     /// </summary>
     /// <returns>The task.</returns>
     [Fact]
@@ -243,8 +243,9 @@ public sealed class AdoLiveTests(LiveServer server)
         await watcher.OpenAsync(TestContext.Current.CancellationToken);
         string t = Live.Table("ADO_CLOSED");
         await RunAsync(watcher, $"CREATE TABLE {t} (N INTEGER)");
-        await ClosedInATransactionAsync(Plain + ";pooling=false", t);
-        await ClosedInATransactionAsync(Plain, t);
+        await ClosedInATransactionAsync(Plain + ";pooling=false", t, TimeSpan.Zero);
+        await ClosedInATransactionAsync(Plain, t, TimeSpan.Zero);
+        await ClosedInATransactionAsync(Plain + ";pool_max_lifetime=1", t, TimeSpan.FromMilliseconds(1100));
 
         await using (NativeConnection native = await Live.ConnectAsync())
         {
@@ -273,13 +274,16 @@ public sealed class AdoLiveTests(LiveServer server)
         Assert.Equal(200m, await ScalarAsync(connection, $"SELECT COUNT(*) FROM {t}"));
     }
 
-    // A connection of `settings` closed with a transaction open, a row of t inserted in it.
-    private static async Task ClosedInATransactionAsync(string settings, string t)
+    // A connection of `settings` closed with a transaction open, a row of t
+    // inserted in it, after `lived`: a pooled one past its lifetime is
+    // discarded, not reset.
+    private static async Task ClosedInATransactionAsync(string settings, string t, TimeSpan lived)
     {
         await using var connection = new TurborelConnection(settings);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await RunAsync(connection, $"INSERT INTO {t} VALUES (1)");
+        await Task.Delay(lived, TestContext.Current.CancellationToken);
         connection.Close();
     }
 
