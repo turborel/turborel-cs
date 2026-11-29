@@ -67,6 +67,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D22 | A CALL's parameters take their directions from the modes the server tells, its OUT and INOUT values set as it runs |
 | D23 | The routine debugger is a `TurborelDebugger` of a connection, its wait ended by time or token with nothing lost |
 | D24 | A copy sends rows of text by column, granted `columns`, and any other row by row |
+| D25 | A connection closed with a transaction open rolls it back, then ends its session |
 
 ---
 
@@ -500,6 +501,12 @@ Where the driver departs from turborel-client, the reference it follows
   sends every row as CopyData and only its import goes by column: a
   program's text rows, an import's among them, take the faster path
   (D24).
+- Ending a session with a transaction open, `TerminateAsync`, a
+  dispose, a pool's discard and ADO.NET's `Close` roll the transaction
+  back first, where turborel-client's `terminate` leaves it to
+  SESSION.COMMIT_AT_END, ON by default, which commits it: ADO.NET's
+  `Close` rolls back pending work, and a transaction whose ROLLBACK
+  failed must not be committed by the close that follows (D25).
 
 ### This driver's own
 
@@ -768,6 +775,26 @@ connection. A row of another kind than those gathered sends them
 first, so one copy may mix the two, in the order the rows were sent.
 Rows of other values are not turned into text, since a value's text
 need not cast to the column's type as the value itself is assigned.
+
+
+#### D25. A connection closed with a transaction open rolls it back, then ends its session
+
+The server ends a session's open transaction as SESSION.COMMIT_AT_END
+says, and it is ON by default, so a Terminate alone commits whatever is
+open. ADO.NET documents that `Close` rolls back pending transactions, and
+a test of the server found a close committing a transaction whose
+ROLLBACK had failed. So `NativeConnection.TerminateAsync` first abandons
+a copy under way and sends ROLLBACK if a transaction is open, then
+Terminate; `DisposeAsync` of a connection not lost does the same,
+ignoring a failure, then closes its stream. Every way a session ends
+goes through them: ADO.NET's `Close`, `Dispose` and `DisposeAsync` of a
+connection unpooled, a pool's discard of a connection and its own
+dispose, and a `TurborelTransaction` disposed without Commit, which
+rolls back itself. A pooled connection given back is reset, its
+transaction rolled back, as before. A ROLLBACK that fails on a
+connection already lost is ignored, as nothing more can be sent; one
+that fails on a working connection fails `TerminateAsync`, the session
+not ended.
 
 ---
 

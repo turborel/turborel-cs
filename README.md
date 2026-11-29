@@ -28,7 +28,8 @@ SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
 a CALL's IN, OUT and INOUT parameters, large objects, bulk copy (by
 column where the server grants it), import
 and export, settings from a URI, the environment and service and
-password files, several servers, pipelines and pools, and *(extension)*
+password files, several servers, pipelines and pools, a close that
+rolls back an open transaction rather than commit it, and *(extension)*
 the routine debugger, which drives another session's procedures,
 functions and triggers line by line.
 

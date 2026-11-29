@@ -251,14 +251,16 @@ the connection, SQLSTATE 08006 ([Appendix A: Types](../appendix/a-types.md)).
 
 ### Ending
 
-`TerminateAsync` sends Terminate: the session ends, its transaction
-committed or rolled back as SESSION.COMMIT_AT_END says, and the
-connection closes. A Notice or a Status the server sends before closing
-is read past; an Error it sends, as of a commit that fails then, is
-given. It waits at most the read timeout for the server's close, or 60
-seconds without one; over a stream given to `OpenAsync`, as the stream's
-maker set it. `DisposeAsync` closes the connection
-without a word. A connection lost, by a failure or a timeout, says so by
+`TerminateAsync` first abandons a copy under way and sends ROLLBACK if
+a transaction is open, whatever SESSION.COMMIT_AT_END says, so ending a
+session never commits (RULES.md D25); then it sends Terminate: the
+session ends and the connection closes. A ROLLBACK that fails on a
+working connection fails it, nothing ended. A Notice or a Status the
+server sends before closing is read past; an Error it sends is given.
+It waits at most the read timeout for the server's close, or 60 seconds
+without one; over a stream given to `OpenAsync`, as the stream's maker
+set it. `DisposeAsync` ends a connection not lost the same way, any
+failure ignored, then closes it; a pool discards a connection so too. A connection lost, by a failure or a timeout, says so by
 `IsLost`, and fails each later call.
 
 ### Cancelling
@@ -278,7 +280,7 @@ limit `within` gives.
 | 08004 | -919 | The server refuses the protocol's version |
 | 08006 | -919 | No connection made, or no answer, in time; TLS refused, saying why; a reply past `MaxBody`; a malformed frame; Ready before the server proved itself to SCRAM; a read timeout set on a connection over a stream given to `OpenAsync` |
 | TB916 | -916 | A value the client cannot take, in a frame read whole: its request's alone, the connection kept |
-| 40002 | -913 | `TerminateAsync`: the commit at the session's end failed |
+| (the server's) | | `TerminateAsync`: the ROLLBACK of a transaction open failed, the connection kept |
 | TB910 | -910 | A null where a value is needed; `MaxBody` longer than .NET's longest array |
 
 A failure the server sends at login is given whole, with its diagnostics,

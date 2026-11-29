@@ -293,13 +293,15 @@ public sealed class ConnectLiveTests(LiveServer server)
     }
 
     /// <summary>
-    /// Terminate ends the session's transaction as SESSION.COMMIT_AT_END
-    /// says: committed while it is ON, rolled back once it is OFF.
+    /// Terminate ends the session with its transaction rolled back first,
+    /// whether SESSION.COMMIT_AT_END is ON, which would commit it, or OFF,
+    /// so another session sees nothing of it (RULES.md D25).
     /// </summary>
     [Fact]
     [Verifies("[PROTOCOL Terminate 'X']")]
     [Verifies("[CLIENT Connecting]")]
-    public async Task TerminateEndsTheTransactionAsTheSessionSays()
+    [Verifies("[DESIGN] D25")]
+    public async Task TerminateRollsBackWhateverTheSessionSays()
     {
         server.Require();
         string table = "ENDED_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
@@ -317,8 +319,6 @@ public sealed class ConnectLiveTests(LiveServer server)
 
         await owner.SendAsync(new Request.Query($"SELECT N FROM {table}", Ends: true, []), TestContext.Current.CancellationToken);
         Assert.IsType<Reply.Description>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
-        Reply.Rows rows = Assert.IsType<Reply.Rows>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
-        Assert.Equal("1", Assert.Single(rows.Batch)[0]?.ToString());
         Assert.IsType<Reply.Complete>(await owner.ReceiveAsync(TestContext.Current.CancellationToken));
         await QueryAsync(owner, $"DROP TABLE {table} CASCADE");
         await owner.TerminateAsync(TestContext.Current.CancellationToken);

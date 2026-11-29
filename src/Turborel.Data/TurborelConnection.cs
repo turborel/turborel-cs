@@ -149,20 +149,8 @@ public sealed class TurborelConnection : DbConnection
             return;
         }
 
-        try
-        {
-            if (!native.IsLost && native.InTransaction)
-            {
-                _ = await native.QueryAsync("ROLLBACK").ConfigureAwait(false);
-            }
-
-            await native.TerminateAsync().ConfigureAwait(false);
-        }
-        catch (TurborelException)
-        {
-            // Closed all the same: a connection that fails as it ends is gone.
-            await native.DisposeAsync().ConfigureAwait(false);
-        }
+        // Its transaction rolled back, then its session ended (RULES.md D25).
+        await native.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

@@ -50,7 +50,10 @@ the same string ([TurborelDataSource](01-api-data-source.md)).
 settings, as [Connections](21-connections.md) connects; `CloseAsync`
 closes its reader, if one is open, then gives it back to the pool, its
 transaction rolled back and its session reset, or, unpooled, rolls back
-its transaction and ends it. Disposing it closes it. `State` is `Closed`,
+its transaction and ends it, as ADO.NET's `Close` rolls back pending
+work: a session ended with a transaction open never commits it,
+whatever SESSION.COMMIT_AT_END says (RULES.md D25). Disposing it closes
+it. `State` is `Closed`,
 `Connecting` or `Open`.
 
 Outside a transaction the session is under autocommit: each statement is

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Linq;
 using System.Threading.Tasks;
 using Turborel.Data.Session;
@@ -225,6 +226,34 @@ public sealed class AdoLiveTests(LiveServer server)
         await RunAsync(connection, $"DROP PROCEDURE {p} RESTRICT");
     }
 
+    /// <summary>
+    /// A connection closed, or disposed, with a transaction open rolls it
+    /// back before its session ends, whatever SESSION.COMMIT_AT_END says, so
+    /// another connection sees nothing of it, pooled or not; a transaction
+    /// disposed without Commit is rolled back too.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[DESIGN] D25")]
+    [Verifies("[CLIENT Connecting]")]
+    public async Task CloseRollsBackAnOpenTransaction()
+    {
+        server.Require();
+        await using var watcher = new TurborelConnection(Plain + ";pooling=false");
+        await watcher.OpenAsync(TestContext.Current.CancellationToken);
+        string t = Live.Table("ADO_CLOSED");
+        await RunAsync(watcher, $"CREATE TABLE {t} (N INTEGER)");
+        await ClosedInATransactionAsync(Plain + ";pooling=false", t);
+        await ClosedInATransactionAsync(Plain, t);
+
+        await using (NativeConnection native = await Live.ConnectAsync())
+        {
+            _ = await native.DoneAsync($"INSERT INTO {t} VALUES (2)");
+        }
+
+        Assert.Equal(0, Convert.ToInt32(await ScalarAsync(watcher, $"SELECT COUNT(*) FROM {t}"), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     /// <summary>A statement that outruns its command's timeout is cancelled on the server, TB920, the connection kept.</summary>
     /// <returns>The task.</returns>
     [Fact]
@@ -242,6 +271,16 @@ public sealed class AdoLiveTests(LiveServer server)
         TurborelException cancelled = await Assert.ThrowsAsync<TurborelException>(() => slow.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         Assert.Equal((-920, "TB920"), (cancelled.SqlCode, cancelled.SqlState));
         Assert.Equal(200m, await ScalarAsync(connection, $"SELECT COUNT(*) FROM {t}"));
+    }
+
+    // A connection of `settings` closed with a transaction open, a row of t inserted in it.
+    private static async Task ClosedInATransactionAsync(string settings, string t)
+    {
+        await using var connection = new TurborelConnection(settings);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await RunAsync(connection, $"INSERT INTO {t} VALUES (1)");
+        connection.Close();
     }
 
     private static async Task RunAsync(TurborelConnection connection, string sql)
