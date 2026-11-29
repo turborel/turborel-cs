@@ -355,7 +355,7 @@ public sealed class PartsTests
         Assert.Null(new TurborelConnectionStringBuilder()["host"]);
     }
 
-    /// <summary>The driver's error is ADO.NET's DbException, its SQLSTATE and SQLCODE carried as ADO.NET names them.</summary>
+    /// <summary>The driver's error is ADO.NET's DbException, its SQLSTATE and SQLCODE carried as ADO.NET names them, transient of 08004, a login refused as the database was opened again.</summary>
     [Fact]
     [Verifies("[DESIGN] D2")]
     [Verifies("[DESIGN] D9")]
@@ -364,6 +364,7 @@ public sealed class PartsTests
         using var connection = new TurborelConnection();
         DbException failure = Assert.Throws<TurborelException>(() => connection.ChangeDatabase("OTHER"));
         Assert.Equal(("TB910", -910, false), (failure.SqlState, failure.ErrorCode, failure.IsTransient));
+        Assert.True(new TurborelException(-919, "08004", "[DESIGN] the database was opened again: connect again").IsTransient);
     }
 
     // A batch's synchronous members and its base class's, over a quiet server.
