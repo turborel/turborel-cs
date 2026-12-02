@@ -255,6 +255,42 @@ public sealed class AdoLiveTests(LiveServer server)
         Assert.Equal(0, Convert.ToInt32(await ScalarAsync(watcher, $"SELECT COUNT(*) FROM {t}"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// EXPLAIN and EXPLAIN ANALYZE, of a query and of a data change, run as
+    /// a command of no parameters, which goes as a Query, give the plan's
+    /// rows; a command prepared is refused, 42000, as the server refuses an
+    /// EXPLAIN prepared.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[DESIGN] D20")]
+    [Verifies("[CLIENT Running statements]")]
+    public async Task ExplainRunsAsAQuery()
+    {
+        server.Require();
+        await using var connection = new TurborelConnection(Plain + ";pooling=false");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        string t = Live.Table("ADO_EXPLAINED");
+        await RunAsync(connection, $"CREATE TABLE {t} (N INTEGER)");
+        await RunAsync(connection, $"INSERT INTO {t} VALUES (1), (2)");
+        await using (TurborelTransaction transaction = connection.BeginTransaction())
+        {
+            foreach (string explain in new[] { $"EXPLAIN SELECT N FROM {t}", $"EXPLAIN ANALYZE SELECT N FROM {t}", $"EXPLAIN ANALYZE UPDATE {t} SET N = N + 1" })
+            {
+                using var command = new TurborelCommand(explain, connection);
+                await using TurborelDataReader plan = await command.ExecuteReaderAsync(cancellationToken: TestContext.Current.CancellationToken);
+                Assert.True(await plan.ReadAsync(TestContext.Current.CancellationToken), explain);
+                Assert.False(string.IsNullOrEmpty(plan.GetString(0)));
+            }
+
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var prepared = new TurborelCommand($"EXPLAIN SELECT N FROM {t}", connection);
+        Assert.Equal("42000", (await Assert.ThrowsAsync<TurborelException>(() => prepared.PrepareAsync(TestContext.Current.CancellationToken))).SqlState);
+        Assert.Equal(2, Convert.ToInt32(await ScalarAsync(connection, $"SELECT SUM(N) - 1 FROM {t}"), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     /// <summary>A statement that outruns its command's timeout is cancelled on the server, TB920, the connection kept.</summary>
     /// <returns>The task.</returns>
     [Fact]
