@@ -207,7 +207,15 @@ public sealed partial class NativeConnection
         try
         {
             var hello = new Request.Hello(login.User, login.Mechanism.Name, login.Mechanism.Initial(), offer.Capabilities, offer.Attributes);
-            await SendAsync(hello, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await SendAsync(hello, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TurborelException unsent) when (IsLost)
+            {
+                throw await RefusedFirstAsync(unsent, cancellationToken).ConfigureAwait(false);
+            }
+
             await AuthenticateAsync(login.Mechanism, offer, cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -218,6 +226,29 @@ public sealed partial class NativeConnection
 
         ReadTimeout = options.Timeouts.Read;
         _loggedIn = true;
+    }
+
+    // Hello unsent, the server's first frame is read before the write's
+    // failure is given, as a server refusing every connection sends its
+    // Error before it reads Hello, and may have closed already [PROTOCOL
+    // Opening a connection]. An Error there is the failure given, as the
+    // server sent it; else the write's failure is.
+    private async Task<TurborelException> RefusedFirstAsync(TurborelException unsent, CancellationToken cancellationToken)
+    {
+        try
+        {
+            (byte kind, ReadOnlyMemory<byte> body) = await ReadFrameAsync(cancellationToken).ConfigureAwait(false);
+            if (Reply.Decode(kind, body) is Reply.Error error)
+            {
+                return error.Failure.ToException();
+            }
+        }
+        catch (TurborelException)
+        {
+            // Nothing readable came first, so the write's failure is the one given.
+        }
+
+        return unsent;
     }
 
     private async Task AuthenticateAsync(Mechanism mechanism, Offer offer, CancellationToken cancellationToken)

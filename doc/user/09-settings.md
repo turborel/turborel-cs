@@ -37,9 +37,13 @@ is a regular file, or a link to one.
 `load_balance=random`, in a random order for each connection; a name is
 tried at each address it resolves to. A server that cannot be reached,
 refuses the user, or is not of the role `target` asks is passed for the
-next; with none kept, the failure names each and why. `read-write` keeps
-a server alone or its group's primary, `read-only` a replica; the role is
-read from SERVER_READ_ONLY, which the server tells every session.
+next; with none kept, the failure names each and why. A server that
+refuses the connection for good, SQLSTATE 08T01, as while its database
+is held, ends the connecting at once with its own failure, given as it
+sent it, and neither it nor the next server is tried again.
+`read-write` keeps a server alone or its group's primary, `read-only` a
+replica; the role is read from SERVER_READ_ONLY, which the server tells
+every session.
 
 `tls_mode` says how a connection over TCP uses TLS: `disable`; `prefer`,
 TLS if the server takes it, else plain TCP; `require`; `verify-ca`, the

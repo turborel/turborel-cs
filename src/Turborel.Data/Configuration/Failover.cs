@@ -3,8 +3,9 @@
 // host tried in the order given, or in an order chosen at random for each
 // connection, and each address a host's name resolves to in turn, every
 // step within the connect timeout. A server reached, logged in to and of
-// the role asked is kept; another is left and the next tried. No server
-// kept, the failure says why each was not.
+// the role asked is kept; another is left and the next tried, but for a
+// refusal for good, SQLSTATE 08T01, which ends the connecting at once. No
+// server kept, the failure says why each was not.
 
 using System;
 using System.Collections.Generic;
@@ -34,6 +35,9 @@ internal static class Failover
     /// <summary>The high bits of its state taken for each draw, the low bits of such a generator being the weakest.</summary>
     private const int DrawShift = 33;
 
+    /// <summary>The SQLSTATE of a connection refused for good, as of a database held. The server's failure is given as it is, never tried again, and no other server is tried after it.</summary>
+    private const string RefusedForGood = "08T01";
+
     /// <summary>Connects as <paramref name="settings"/> say.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="cancellationToken">Cancels the connecting.</param>
@@ -56,7 +60,7 @@ internal static class Failover
                 {
                     return target is null ? throw unresolved! : await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false);
                 }
-                catch (TurborelException failure)
+                catch (TurborelException failure) when (failure.SqlState != RefusedForGood)
                 {
                     tried.Add((at, failure));
                 }

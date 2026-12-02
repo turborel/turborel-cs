@@ -27,6 +27,9 @@ internal sealed class FakeServer : IAsyncDisposable
     /// <summary>Gets the port it listens on.</summary>
     internal int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+    /// <summary>Gets a value indicating whether a connection waits that the server has not taken, as one a client made again would.</summary>
+    internal bool Waiting => _listener.Pending();
+
     /// <summary>Starts a server that plays <paramref name="script"/> with its one client.</summary>
     /// <param name="script">What it does with the client.</param>
     /// <returns>The server.</returns>

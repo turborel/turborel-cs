@@ -283,6 +283,7 @@ limit `within` gives.
 |---|---|---|
 | 28000 | -919 | A password or SCRAM over plain TCP, unless SCRAM is asked in the clear; a SCRAM exchange refused; the server's refusal of the login |
 | 08004 | -919 | The server refuses the protocol's version; or refuses the login, or a `ChangeUserAsync`, as the database is opened again during it: connect again. Of a login, `IsTransient` is true, and several servers' connecting tries the next |
+| 08T01 | -919 | The server refuses the connection for good, as while its database is held, before it reads Hello or in reply to it. Its message is given as the server sent it, `IsTransient` is false, and several servers' connecting ends with it at once, the next never tried |
 | 08006 | -919 | No connection made, or no answer, in time; TLS refused, saying why; a reply past `MaxBody`; a malformed frame; Ready before the server proved itself to SCRAM; a read timeout set on a connection over a stream given to `OpenAsync` |
 | TB916 | -916 | A value the client cannot take, in a frame read whole: its request's alone, the connection kept |
 | 40002 | -913 | `TerminateAsync`: the commit at the session's end failed |
