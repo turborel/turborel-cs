@@ -245,7 +245,13 @@ public sealed class PreparedLiveTests(LiveServer server)
         Assert.Equal((38, 10), (column.NumericPrecision, column.NumericScale));
     }
 
-    /// <summary>A <c>?</c>'s value cut by the cast to its type completes with the warning 01004, the value cut: inserted, or compared with a column, with ORDER BY or without.</summary>
+    /// <summary>
+    /// A <c>?</c>'s value inserted is cut to its column, completing with the
+    /// warning 01004; one compared with a column is compared whole, as the
+    /// longest string, so it finds no row the column cuts to and warns
+    /// nothing, with ORDER BY or without; one longer than the longest string,
+    /// 32767 characters, is refused, 07006 [PROTOCOL Errors and notices].
+    /// </summary>
     [Fact]
     [Verifies("[CLIENT Prepared statements]")]
     [Verifies("[CLIENT What the server tells]")]
@@ -263,7 +269,8 @@ public sealed class PreparedLiveTests(LiveServer server)
         {
             PreparedStatement compared = await c.PrepareAsync($"SELECT V FROM {t} WHERE V = ?{order}", TestContext.Current.CancellationToken);
             RowsOutcome found = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, ["abcdefgh"], TestContext.Current.CancellationToken));
-            Assert.Equal(("abcde", "01004"), (Assert.Single(found.Rows)[0], c.Warning));
+            Assert.Equal((0, (string?)null), (found.Rows.Count, c.Warning));
+            Assert.Equal("07006", (await Assert.ThrowsAsync<TurborelException>(() => c.ExecuteAsync(compared, [new string('a', 32768)], TestContext.Current.CancellationToken))).SqlState);
         }
 
         _ = await c.DoneAsync("ROLLBACK");
