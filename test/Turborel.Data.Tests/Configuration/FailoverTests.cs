@@ -251,6 +251,13 @@ public sealed class FailoverTests
         await using var full = FakeServer.Start(async peer =>
         {
             await peer.WriteAsync('E', Replies.Error(-919, "08004"));
+            // As the server does, it reads nothing and waits for the client
+            // to close before it closes: a socket closed with bytes unread
+            // is reset, on Windows before the client reads the Error.
+            byte[] rest = new byte[4096];
+            while (await peer.Stream.ReadAsync(rest) > 0)
+            {
+            }
         });
         TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", full.Port), "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(("08004", true), (refused.SqlState, refused.IsTransient));
