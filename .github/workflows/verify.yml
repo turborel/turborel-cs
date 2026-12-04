@@ -49,6 +49,7 @@ jobs:
         if: ${{ runner.os == 'Linux' }}
         run: |
           docker pull ghcr.io/turborel/turborel:nightly
+          echo "turborel revision: $(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' ghcr.io/turborel/turborel:nightly)"
           echo "TURBOREL_TEST_TURBORELD=docker run --rm -i --network host -v /tmp:/tmp --user $(id -u):$(id -g) ghcr.io/turborel/turborel:nightly" >> "$GITHUB_ENV"
           echo "TMPDIR=/tmp" >> "$GITHUB_ENV"
       - name: Every check
