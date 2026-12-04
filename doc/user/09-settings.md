@@ -52,7 +52,8 @@ server's certificate issued by an authority trusted; `verify-full`, and
 of `server_name`, else the host's name. A Unix socket or named pipe uses
 none. TLS is TLS 1.3 alone unless `tls_least_version=1.2`, which a
 program on macOS names, as .NET's TLS there speaks TLS 1.2 at most, for
-a server whose SERVER.TLS_LEAST_VERSION is 1.2. `channel_binding=require` refuses settings whose connection SCRAM
+a server whose SERVER.TLS_LEAST_VERSION is 1.2. Without it, on macOS,
+`prefer` connects over plain TCP, unencrypted, as its TLS fails. `channel_binding=require` refuses settings whose connection SCRAM
 cannot bind, SQLSTATE 28000. One key cache keeps the SCRAM keys of every
 connection the same settings make.
 
