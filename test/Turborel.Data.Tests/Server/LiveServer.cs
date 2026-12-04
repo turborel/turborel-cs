@@ -125,6 +125,8 @@ public sealed class LiveServer : IAsyncLifetime
         [
             $"CREATE SCHEMA AUTHORIZATION {Owner}",
             $"ALTER USER {Owner} SIGN IN BY PASSWORD OR CERTIFICATE",
+            // Set here, not by --set, which reads 1.2 as a number where the
+            // setting takes the choice '1.2'.
             .. (OperatingSystem.IsMacOS() ? new[] { "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'" } : []),
         ];
         foreach (string sql in statements)

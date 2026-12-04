@@ -118,8 +118,10 @@ settings' `KeyCache`, shared by every connection they make; else by the
 certificate named, else by trust. A secret mechanism over plain TCP is
 refused before anything is sent. `ApplicationName` is sent as the
 connection attribute `application`. A server unreachable, refusing the
-user, or not of the role `Target` asks is passed for the next. With none
-kept, the failure is the one server's, or names each address and why.
+user, or not of the role `Target` asks is passed for the next. A refusal
+not to be retried, SQLSTATE 08T01, ends the connecting at once, given as
+the server told it. With none kept, the failure is the one server's, or
+names each address and why.
 
 `TlsMode` says how TCP uses TLS: `Prefer` and `Require` take any
 certificate, `VerifyCa` one issued by an authority trusted, `VerifyFull`

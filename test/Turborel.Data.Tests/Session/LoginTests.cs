@@ -176,6 +176,28 @@ public sealed class LoginTests
         await server.PlayedAsync();
     }
 
+    /// <summary>
+    /// A Notice before Ready, as 01T03 of a default role passed over, is
+    /// taken as any notice is, for the program to read.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL Opening a connection]")]
+    [Verifies("[PROTOCOL Errors and notices]")]
+    public async Task ANoticeBeforeReadyIsKept()
+    {
+        await using var server = FakeServer.Start(async peer =>
+        {
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('N', Replies.Notice("01T03", "the default role CLERK of ANN was passed over"));
+            await peer.ReadyAsync(Capabilities.Notices);
+            _ = await peer.ReadAsync();
+        });
+        await using NativeConnection connection = await NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", server.Port), "ann", new TrustMechanism(), Quick, TestContext.Current.CancellationToken);
+        TurborelNotice notice = Assert.Single(connection.TakeNotices());
+        Assert.Equal("01T03", notice.SqlState);
+    }
+
     /// <summary>Terminate gives a failing commit's failure, which the server sends before it closes.</summary>
     [Fact]
     [Verifies("[PROTOCOL Terminate 'X']")]

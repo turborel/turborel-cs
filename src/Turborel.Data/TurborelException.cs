@@ -51,6 +51,9 @@ public sealed class TurborelException : DbException
         HResult = sqlCode;
     }
 
+    /// <summary>The SQLSTATE of a connection refused and not to be retried, which ends connecting to several servers at once.</summary>
+    internal const string NotRetried = "08T01";
+
     // The SQLSTATE of a login refused as the database was opened again.
     private const string ConnectAgain = "08004";
 

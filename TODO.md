@@ -23,8 +23,7 @@ Code never cites this file (R-DOC-5).
 
 ## M2 Connect
 
-- A refusal before Hello, and one not to be retried: P-OPEN-10, P-OPEN-11, P-ERRN-8.
-- The default role passed over, and a role named at login, Reset and ChangeUser: P-OPEN-9, P-HELLO-4, P-RESET-3, P-CHUSER-4, P-ERRN-7, P-CAP-25.
+- A role named at login, Reset and ChangeUser: P-HELLO-4, P-RESET-3, P-CHUSER-4, P-CAP-25.
 - A database named at login: P-HELLO-3, P-CAP-24.
 - TLS 1.3 alone by default, the key exchange groups, and a client certificate held in memory: C-CONN-16, C-CONN-17.
 

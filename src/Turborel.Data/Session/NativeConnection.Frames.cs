@@ -207,7 +207,7 @@ public sealed partial class NativeConnection
         try
         {
             var hello = new Request.Hello(login.User, login.Mechanism.Name, login.Mechanism.Initial(), offer.Capabilities, offer.Attributes);
-            await SendAsync(hello, cancellationToken).ConfigureAwait(false);
+            await HelloAsync(hello, cancellationToken).ConfigureAwait(false);
             await AuthenticateAsync(login.Mechanism, offer, cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -218,6 +218,33 @@ public sealed partial class NativeConnection
 
         ReadTimeout = options.Timeouts.Read;
         _loggedIn = true;
+    }
+
+    // Sends Hello. One that cannot be written may meet a server that refused
+    // before it read it, as past its connections, and closed: its one frame
+    // is read, and its Error reported, else the write's failure
+    // [PROTOCOL A refusal before Hello].
+    private async Task HelloAsync(Request.Hello hello, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SendAsync(hello, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TurborelException failure)
+        {
+            Reply? waiting = null;
+            try
+            {
+                (byte kind, ReadOnlyMemory<byte> body) = await ReadFrameAsync(cancellationToken).ConfigureAwait(false);
+                waiting = Reply.Decode(kind, body);
+            }
+            catch (TurborelException)
+            {
+                // Nothing came whole: the write's failure is the one given.
+            }
+
+            throw waiting is Reply.Error refused ? Lose(refused.Failure.ToException()) : failure;
+        }
     }
 
     private async Task AuthenticateAsync(Mechanism mechanism, Offer offer, CancellationToken cancellationToken)

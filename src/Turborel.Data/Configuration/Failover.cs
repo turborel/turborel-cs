@@ -56,7 +56,7 @@ internal static class Failover
                 {
                     return target is null ? throw unresolved! : await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false);
                 }
-                catch (TurborelException failure)
+                catch (TurborelException failure) when (failure.SqlState != TurborelException.NotRetried)
                 {
                     tried.Add((at, failure));
                 }

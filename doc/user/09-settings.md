@@ -37,7 +37,8 @@ is a regular file, or a link to one.
 `load_balance=random`, in a random order for each connection; a name is
 tried at each address it resolves to. A server that cannot be reached,
 refuses the user, or is not of the role `target` asks is passed for the
-next; with none kept, the failure names each and why. `read-write` keeps
+next, but one refusing with 08T01, not to be retried, ends the
+connecting at once; with none kept, the failure names each and why. `read-write` keeps
 a server alone or its group's primary, `read-only` a replica; the role is
 read from SERVER_READ_ONLY, which the server tells every session.
 

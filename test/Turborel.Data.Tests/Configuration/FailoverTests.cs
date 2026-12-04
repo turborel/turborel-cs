@@ -201,4 +201,57 @@ public sealed class FailoverTests
         Assert.Equal(taking.Port, ((TcpTarget)connection.Target!).Port);
         await refusing.PlayedAsync();
     }
+
+    /// <summary>
+    /// A refusal not to be retried, SQLSTATE 08T01, is given whole, as the
+    /// server told it, and ends connecting at once, the next host not
+    /// tried; it is not transient.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Several servers]")]
+    [Verifies("[PROTOCOL A refusal not to be retried]")]
+    [Verifies("[PROTOCOL Opening a connection]")]
+    [Verifies("[PROTOCOL Errors and notices]")]
+    public async Task ARefusalNotToBeRetriedEndsConnecting()
+    {
+        await using var holding = FakeServer.Start(async peer =>
+        {
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('E', Replies.Error(-919, "08T01"));
+        });
+        bool tried = false;
+        await using var next = FakeServer.Start(async peer =>
+        {
+            tried = true;
+            _ = await peer.ReadAsync();
+        });
+        string hosts = $"127.0.0.1:{holding.Port},127.0.0.1:{next.Port}";
+        ConnectionOptions options = new ConnectionOptions().Set(ConnectionOptions.User, "ann").Set(ConnectionOptions.Host, hosts)
+            .Set(ConnectionOptions.TlsMode, "disable").Set(ConnectionOptions.Passfile, "/nonexistent");
+
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => ConnectionSettings.ResolveIn(options, _ => null).ConnectAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((-919, "08T01", false), (refused.SqlCode, refused.SqlState, refused.IsTransient));
+        await holding.PlayedAsync();
+        Assert.False(tried);
+    }
+
+    /// <summary>
+    /// A server that refuses before it reads Hello, with one Error and no
+    /// tail, is reported by that Error, whether or not the Hello could be
+    /// written.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL A refusal before Hello]")]
+    [Verifies("[PROTOCOL Opening a connection]")]
+    public async Task ARefusalBeforeHelloIsReported()
+    {
+        await using var full = FakeServer.Start(async peer =>
+        {
+            await peer.WriteAsync('E', Replies.Error(-919, "08004"));
+        });
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", full.Port), "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(("08004", true), (refused.SqlState, refused.IsTransient));
+    }
 }
