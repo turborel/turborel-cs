@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 262 |
-| The client library | 95 |
-| Settings, pipelines and pools | 82 |
-| All but the standard API | 439 |
+| The protocol | 297 |
+| The client library | 107 |
+| Settings, pipelines and pools | 89 |
+| All but the standard API | 493 |
 
 ---
 
