@@ -137,6 +137,8 @@ internal static class Failover
             KeyFile = files.Key,
             VerifyAuthority = verifies,
             VerifyName = settings.TlsMode == TlsMode.VerifyFull,
+            LeastVersion = settings.TlsLeastVersion,
+            KeyExchange = settings.TlsKeyExchange,
         };
 
         // The certificate presented is read before any connection, so one

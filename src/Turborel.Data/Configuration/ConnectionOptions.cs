@@ -73,6 +73,12 @@ public sealed class ConnectionOptions
     /// <summary>The scheme a connection URI begins with.</summary>
     public const string Scheme = "turborel://";
 
+    /// <summary>The least version of TLS taken: 1.2 or 1.3.</summary>
+    public const string TlsLeastVersion = "tls_least_version";
+
+    /// <summary>The key exchange groups offered, by commas, in order.</summary>
+    public const string TlsKeyExchange = "tls_key_exchange";
+
     /// <summary>The database, of those the server serves, an identifier <i>(extension)</i>.</summary>
     public const string Database = "database";
 
@@ -86,7 +92,7 @@ public sealed class ConnectionOptions
     [
         Host, Port, User, Password, TlsMode, ChannelBinding, ApplicationName, ConnectTimeout, Service,
         ServiceFile, Passfile, Target, LoadBalance, TlsRoots, TlsSystemRoots, TlsCertificate, TlsKey, ServerName,
-        Database, Role,
+        TlsLeastVersion, TlsKeyExchange, Database, Role,
     ];
 
     /// <summary>Gets the environment's variables, each with the setting it gives.</summary>

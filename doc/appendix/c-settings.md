@@ -25,6 +25,8 @@ query and the service file, and its environment variable, if it has one
 | `tls_system_roots` | | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate`, `tls_key` | | PEM files of the client's certificate chain and key, to present | none |
 | `server_name` | | The name the server's certificate is checked against | the host's |
+| `tls_least_version` | | `1.2` or `1.3`, the least version of TLS taken; macOS's .NET speaks `1.2` at most | `1.3` |
+| `tls_key_exchange` | | The key exchange groups, by commas, in order, checked; the platform's TLS offers its own | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | TURBOREL_DATABASE | The database, of those the server serves, an identifier *(extension)*; a URI's path names it too | none, the server's default |
 | `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would *(extension)* | none, the user's default role |
 

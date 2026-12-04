@@ -1,8 +1,10 @@
 // How a connection over TCP uses TLS [CLIENT Connecting] [CLIENT TLS by
 // mode]: the authorities it trusts, from a PEM file, the platform's, or
 // both; the certificate it presents, if any; the name the server's
-// certificate is checked against; and how much of the certificate it
-// verifies.
+// certificate is checked against; how much of the certificate it
+// verifies; and the least version of TLS and the key exchange groups.
+
+using System.Collections.Generic;
 
 namespace Turborel.Data.Tls;
 
@@ -33,4 +35,10 @@ public sealed record TlsOptions
 
     /// <summary>Gets a value indicating whether the server's certificate must be of the name checked.</summary>
     public bool VerifyName { get; init; } = true;
+
+    /// <summary>Gets the least version of TLS taken: TLS 1.3 alone by default.</summary>
+    public TlsVersion LeastVersion { get; init; } = TlsVersion.Tls13;
+
+    /// <summary>Gets the key exchange groups offered, in order, checked as the handshake begins; the platform's TLS offers its own (RULES.md D26).</summary>
+    public IReadOnlyList<string> KeyExchange { get; init; } = Tls.KeyExchange.Default;
 }

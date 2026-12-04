@@ -27,7 +27,7 @@ public sealed class ConnectLiveTests(LiveServer server)
 {
     private static TcpTarget Tcp => new("127.0.0.1", LiveServer.Port);
 
-    private Target Tls => new TlsTarget("localhost", LiveServer.Port, new TlsOptions { RootsFile = server.Certificates!.AuthorityFile });
+    private Target Tls => new TlsTarget("localhost", LiveServer.Port, new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = server.Certificates!.AuthorityFile });
 
     /// <summary>
     /// trust over TCP: the session's authorization and the server's product
@@ -155,6 +155,7 @@ public sealed class ConnectLiveTests(LiveServer server)
         var scram = new ScramMechanism(LiveServer.Password) { Binding = ChannelBinding.Require };
         var presenting = new TlsTarget("localhost", LiveServer.Port, new TlsOptions
         {
+            LeastVersion = TlsVersions.Least,
             RootsFile = server.Certificates!.AuthorityFile,
             CertificateFile = server.Certificates.ClientFile,
             KeyFile = server.Certificates.ClientKeyFile,
@@ -221,8 +222,8 @@ public sealed class ConnectLiveTests(LiveServer server)
     public async Task UntrustedServerIsRefused()
     {
         server.Require();
-        var otherName = new TlsTarget("127.0.0.1", LiveServer.Port, new TlsOptions { RootsFile = server.Certificates!.AuthorityFile, ServerName = "elsewhere" });
-        var noAuthority = new TlsTarget("localhost", LiveServer.Port, new TlsOptions { RootsFile = server.Certificates.ServerFile });
+        var otherName = new TlsTarget("127.0.0.1", LiveServer.Port, new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = server.Certificates!.AuthorityFile, ServerName = "elsewhere" });
+        var noAuthority = new TlsTarget("localhost", LiveServer.Port, new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = server.Certificates.ServerFile });
 
         TurborelException named = await Assert.ThrowsAsync<TurborelException>(() => NativeConnection.ConnectAsync(otherName, "ann", new TrustMechanism(), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Contains("not of the name checked", named.Message, StringComparison.Ordinal);

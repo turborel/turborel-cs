@@ -15,6 +15,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turborel.Data.Authentication;
 using Turborel.Data.Session;
+using Turborel.Data.Tls;
 using Turborel.Data.Transport;
 
 namespace Turborel.Data.Configuration;
@@ -65,6 +66,12 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
 
     /// <summary>Gets whether the servers are tried in order.</summary>
     public LoadBalance LoadBalance { get; init; }
+
+    /// <summary>Gets the least version of TLS taken: TLS 1.3 alone unless 1.2 is named.</summary>
+    public TlsVersion TlsLeastVersion { get; init; } = TlsVersion.Tls13;
+
+    /// <summary>Gets the key exchange groups offered, in order (RULES.md D26).</summary>
+    public IReadOnlyList<string> TlsKeyExchange { get; init; } = KeyExchange.Default;
 
     /// <summary>Gets the database, of those the server serves <i>(extension)</i>; null for the server's default.</summary>
     public string? Database { get; init; }
@@ -192,6 +199,8 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
             Passfile = options.Get(ConnectionOptions.Passfile) ?? AtHome(DefaultPassfile),
             Target = Read(options, ConnectionOptions.Target, SettingWords.Role, TargetRole.Any),
             LoadBalance = Read(options, ConnectionOptions.LoadBalance, SettingWords.Balance, LoadBalance.Disable),
+            TlsLeastVersion = Read(options, ConnectionOptions.TlsLeastVersion, KeyExchange.Version, TlsVersion.Tls13),
+            TlsKeyExchange = options.Get(ConnectionOptions.TlsKeyExchange) is { } groups ? KeyExchange.Parse(groups) : KeyExchange.Default,
             Database = options.Get(ConnectionOptions.Database),
             Role = options.Get(ConnectionOptions.Role),
             Tls = new TlsFiles(

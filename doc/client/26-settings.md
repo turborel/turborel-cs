@@ -20,6 +20,7 @@ public sealed class ConnectionOptions
         Service = "service", ServiceFile = "service_file", Passfile = "passfile", Target = "target",
         LoadBalance = "load_balance", TlsRoots = "tls_roots", TlsSystemRoots = "tls_system_roots",
         TlsCertificate = "tls_certificate", TlsKey = "tls_key", ServerName = "server_name",
+        TlsLeastVersion = "tls_least_version", TlsKeyExchange = "tls_key_exchange",
         Database = "database", Role = "role";
     public const string Scheme = "turborel://";
     public static IReadOnlyList<string> Keys { get; }
@@ -46,6 +47,8 @@ public sealed record ConnectionSettings
     public string? Passfile { get; init; }
     public TargetRole Target { get; init; }
     public LoadBalance LoadBalance { get; init; }
+    public TlsVersion TlsLeastVersion { get; init; }
+    public IReadOnlyList<string> TlsKeyExchange { get; init; }
     public string? Database { get; init; }
     public string? Role { get; init; }
     public TlsFiles Tls { get; init; }
@@ -101,7 +104,13 @@ pipe's; a name of two colons or more is an IPv6 address unbracketed.
 names the database, of those the server serves, an identifier, none for
 the server's default; `role` *(extension)* the role the session sets as
 it signs in, as SET ROLE of it would, none for the user's default role.
-TURBOREL_DATABASE and TURBOREL_ROLE give them.
+TURBOREL_DATABASE and TURBOREL_ROLE give them. `tls_least_version` is
+`1.3`, TLS 1.3 alone, by default, or `1.2`; `tls_key_exchange` names the
+key exchange groups by commas, in order, in any case,
+`X25519MLKEM768,X25519,SECP256R1,SECP384R1` by default, which are
+checked and kept while the platform's TLS offers its own (RULES.md
+D26); another version, or a list of no group, of an unknown name or of a
+group twice, is refused.
 
 ### Files
 

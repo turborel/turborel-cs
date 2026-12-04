@@ -137,7 +137,8 @@ public sealed class FailoverTests
             }
         });
         ConnectionOptions options = new ConnectionOptions().Set(ConnectionOptions.User, "ann").Set(ConnectionOptions.Host, $"127.0.0.1:{server.Port}")
-            .Set(ConnectionOptions.ApplicationName, "payroll").Set(ConnectionOptions.Target, "read-only").Set(ConnectionOptions.Passfile, "/nonexistent");
+            .Set(ConnectionOptions.ApplicationName, "payroll").Set(ConnectionOptions.Target, "read-only").Set(ConnectionOptions.Passfile, "/nonexistent")
+            .Set(ConnectionOptions.TlsLeastVersion, TlsVersions.Least == Data.Tls.TlsVersion.Tls12 ? "1.2" : "1.3");
 
         TurborelException left = await Assert.ThrowsAsync<TurborelException>(() => ConnectionSettings.ResolveIn(options, _ => null).ConnectAsync(TestContext.Current.CancellationToken));
         Assert.Equal(("08001", "[DESIGN] the server is read-write, and read-only is asked"), (left.SqlState, left.Message));

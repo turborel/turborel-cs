@@ -35,6 +35,7 @@ public sealed class TlsTarget(string host, int port, TlsOptions options) : Targe
         Justification = "R-LINT-3: the socket passes to the stream, which owns and disposes it.")]
     internal override async Task<(Stream Stream, TlsChannel? Channel)> OpenAsync(TimeSpan? within, CancellationToken cancellationToken)
     {
+        _ = KeyExchange.Checked(Options.KeyExchange);
         Socket socket = await TcpTarget.ConnectAsync(Host, Port, within, cancellationToken).ConfigureAwait(false);
         (Stream stream, TlsChannel channel) = await TlsHandshake.SecureAsync(
             new NetworkStream(socket, ownsSocket: true),

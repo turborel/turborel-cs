@@ -57,14 +57,14 @@ public sealed class SettingsLiveTests(LiveServer server)
         server.Require();
         string roots = Uri.EscapeDataString(server.Certificates!.AuthorityFile);
 
-        await (await Settings($"turborel://ann@localhost:{Port}/?tls_mode=require").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
-        await (await Settings($"turborel://ann@127.0.0.1:{Port}/?tls_mode=verify-ca&tls_roots={roots}&server_name=elsewhere").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
-        await (await Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
-        TurborelException named = await Assert.ThrowsAsync<TurborelException>(() => Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}&server_name=elsewhere").ConnectAsync(TestContext.Current.CancellationToken));
+        await (await Settings($"turborel://ann@localhost:{Port}/?tls_mode=require{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
+        await (await Settings($"turborel://ann@127.0.0.1:{Port}/?tls_mode=verify-ca&tls_roots={roots}&server_name=elsewhere{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
+        await (await Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
+        TurborelException named = await Assert.ThrowsAsync<TurborelException>(() => Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}&server_name=elsewhere{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken));
         Assert.Contains("not of the name checked", named.Message, StringComparison.Ordinal);
         string certificate = Uri.EscapeDataString(server.Certificates.ClientFile);
         string key = Uri.EscapeDataString(server.Certificates.ClientKeyFile);
-        await using NativeConnection certified = await Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}&tls_certificate={certificate}&tls_key={key}").ConnectAsync(TestContext.Current.CancellationToken);
+        await using NativeConnection certified = await Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}&tls_certificate={certificate}&tls_key={key}{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken);
         Assert.Equal(LiveServer.Owner, certified.Authorization);
     }
 
@@ -83,7 +83,7 @@ public sealed class SettingsLiveTests(LiveServer server)
         string passfile = Path.Combine(server.Directory, $"pass-{Guid.NewGuid():N}");
         await File.WriteAllTextAsync(passfile, $"localhost:{Port}:ann:{LiveServer.Password.Replace(":", "\\:", StringComparison.Ordinal)}\n", TestContext.Current.CancellationToken);
         ConnectionSettings settings = Settings(
-            $"turborel://ann@localhost:{Port}/?tls_mode=verify-full&channel_binding=require&tls_roots={Uri.EscapeDataString(server.Certificates!.AuthorityFile)}&passfile={Uri.EscapeDataString(passfile)}");
+            $"turborel://ann@localhost:{Port}/?tls_mode=verify-full&channel_binding=require&tls_roots={Uri.EscapeDataString(server.Certificates!.AuthorityFile)}&passfile={Uri.EscapeDataString(passfile)}{TlsVersions.Setting}");
 
         await (await settings.ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
         await (await (settings with { TlsMode = TlsMode.VerifyFull }).ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);

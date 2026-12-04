@@ -23,7 +23,7 @@ Nothing is open.
 
 ## M2 Connect
 
-- TLS 1.3 alone by default, the key exchange groups, and a client certificate held in memory: C-CONN-16, C-CONN-17.
+- A client certificate held in memory: C-CONN-17.
 
 ## M3 Statements
 
@@ -35,7 +35,7 @@ Nothing is open.
 
 ## M5 Settings
 
-- The settings tls_least_version and tls_key_exchange: C-OPT-22, C-OPT-23.
+Nothing is open.
 
 ## M6 Throughput
 

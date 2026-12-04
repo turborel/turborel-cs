@@ -87,6 +87,7 @@ public sealed record TlsOptions
 {
     string? RootsFile; bool SystemRoots; string? CertificateFile; string? KeyFile;
     string? ServerName; bool VerifyAuthority = true; bool VerifyName = true;
+    TlsVersion LeastVersion = TlsVersion.Tls13; IReadOnlyList<string> KeyExchange = KeyExchange.Default;
 }
 public sealed record TlsChannel(ReadOnlyMemory<byte>? Certificate);
 
@@ -185,10 +186,17 @@ name in place of the system's store when either variable is set; or
 both. With neither, a connection that verifies the authority is
 refused. The server's certificate must be issued by one of them, not by
 itself, and of `ServerName`, or else of the host's name.
-`VerifyAuthority` and `VerifyName` turn either check off. The TLS
-version is the platform's choice: .NET's TLS speaks TLS 1.3 on Linux and
-on Windows 11 and Windows Server 2022 or later, and TLS 1.2 at most on
-macOS.
+`VerifyAuthority` and `VerifyName` turn either check off.
+`LeastVersion` is TLS 1.3 alone by default, as the server takes by
+default, and `Tls12` takes TLS 1.2 too, for a server that has no TLS
+1.3. .NET's TLS speaks TLS 1.3 on Linux and on Windows 11 and Windows
+Server 2022 or later, and TLS 1.2 at most on macOS, where a connection
+asking TLS 1.3 alone fails before its handshake, SQLSTATE 08006, saying
+to name `Tls12`. `KeyExchange` names the key exchange groups, of
+`KeyExchange.Names`, checked before any connection, a list of none, of
+an unknown name or of a group twice refused with 08001; .NET's TLS takes
+no list of groups for a connection, so the platform's TLS offers its own
+(RULES.md D26).
 `CertificateFile` and `KeyFile` name the PEM files of a certificate
 chain and its key, which the client presents.
 

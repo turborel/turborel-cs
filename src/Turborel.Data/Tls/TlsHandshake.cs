@@ -2,7 +2,8 @@
 // Protocol] [CLIENT Connecting]: the server's certificate verified against
 // the authorities the options trust, and the name they check, a
 // certificate that is its own authority refused, as turborel-client's
-// rustls refuses one; the client's certificate presented, if any.
+// rustls refuses one; the client's certificate presented, if any; TLS
+// 1.3 alone, or TLS 1.2 too, as the options' least version says.
 
 using System;
 using System.Collections.Generic;
@@ -45,6 +46,12 @@ internal static class TlsHandshake
         SslStreamCertificateContext? presented;
         try
         {
+            _ = Tls.KeyExchange.Checked(options.KeyExchange);
+            if (options.LeastVersion == TlsVersion.Tls13 && !HasTls13)
+            {
+                throw ConnectionFailure.Of("[DESIGN] this platform's TLS has no TLS 1.3: set tls_least_version to 1.2, for a server that takes it");
+            }
+
             (trust, presented) = (Trust.Of(options), ClientCertificate.Of(options));
         }
         catch (TurborelException)
@@ -64,6 +71,7 @@ internal static class TlsHandshake
         {
             TargetHost = options.ServerName ?? host,
             ClientCertificateContext = presented,
+            EnabledSslProtocols = Protocols(options.LeastVersion),
         };
         try
         {
@@ -78,6 +86,19 @@ internal static class TlsHandshake
 
         return (tls, new TlsChannel(tls.RemoteCertificate is { } remote ? remote.GetRawCertData() : null));
     }
+
+    // Whether the platform's TLS speaks TLS 1.3: .NET's on Apple's systems
+    // speaks TLS 1.2 at most (RULES.md D26).
+    private static bool HasTls13 => !(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst());
+
+    // The versions of TLS taken: TLS 1.3 alone, or TLS 1.2 too.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Security",
+        "CA5398:Avoid hardcoded SslProtocols values",
+        Justification = "R-LINT-3: the setting tls_least_version names the versions taken, as turborel-client's offer does")]
+    private static System.Security.Authentication.SslProtocols Protocols(TlsVersion least) => least == TlsVersion.Tls12
+        ? System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13
+        : System.Security.Authentication.SslProtocols.Tls13;
 
     /// <summary>The authorities trusted, and what is checked of the server's certificate.</summary>
     private sealed class Trust

@@ -42,6 +42,27 @@ public sealed class SettingsTests
     }
 
     /// <summary>
+    /// tls_least_version is 1.2 or 1.3, 1.3 by default; tls_key_exchange
+    /// names groups by commas, in any case, kept in order, the four by
+    /// default; another version, a list of no group, of a name no group
+    /// has, or of a group twice is refused, 08001.
+    /// </summary>
+    [Fact]
+    [Verifies("[CLIENT Where settings come from]")]
+    [Verifies("[CLIENT Versions and key exchange]")]
+    public void TlsVersionAndGroupsAreRead()
+    {
+        var defaults = ConnectionSettings.ResolveIn(ConnectionOptions.FromUri("turborel://ann@db1"), NoEnvironment);
+        Assert.Equal((Data.Tls.TlsVersion.Tls13, "X25519MLKEM768,X25519,SECP256R1,SECP384R1"), (defaults.TlsLeastVersion, string.Join(",", defaults.TlsKeyExchange)));
+        var named = ConnectionSettings.ResolveIn(ConnectionOptions.FromUri("turborel://ann@db1/?tls_least_version=1.2&tls_key_exchange=secp384r1,%20mlkem1024"), NoEnvironment);
+        Assert.Equal((Data.Tls.TlsVersion.Tls12, "SECP384R1,MLKEM1024"), (named.TlsLeastVersion, string.Join(",", named.TlsKeyExchange)));
+        foreach (string query in new[] { "tls_least_version=1.1", "tls_key_exchange=", "tls_key_exchange=X448", "tls_key_exchange=X25519,x25519" })
+        {
+            Assert.Equal("08001", Assert.Throws<TurborelException>(() => ConnectionSettings.ResolveIn(ConnectionOptions.FromUri($"turborel://ann@db1/?{query}"), NoEnvironment)).SqlState);
+        }
+    }
+
+    /// <summary>
     /// The URI's path names the database, percent-encoded, an empty one or
     /// / alone none; the settings database and role, and TURBOREL_DATABASE
     /// and TURBOREL_ROLE, give the database and role a connection names.

@@ -68,6 +68,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D23 | The routine debugger is a `TurborelDebugger` of a connection, its wait ended by time or token with nothing lost |
 | D24 | A copy sends rows of text by column, granted `columns`, and any other row by row |
 | D25 | A connection closed with a transaction open rolls it back, then ends its session |
+| D26 | TLS 1.3 alone unless 1.2 is named; the key exchange groups checked and kept, the platform's offered |
 
 ---
 
@@ -496,6 +497,10 @@ Where the driver departs from turborel-client, the reference it follows
   stream given to `open`: the driver waits on the read of the next
   frame's first byte, which it keeps, rather than on a timeout of the
   stream's own (D23).
+- `tls_key_exchange` is checked, a bad list refused, and kept, but the
+  connection offers the groups of the platform's TLS, in its order,
+  where turborel-client offers those the setting names: .NET's
+  `SslStream` takes no list of groups for a connection (D26).
 - A copy's rows whose every value is text or null, of the columns it
   names, go by column as CopyColumns, granted `columns`, where turborel-client's `Copying`
   sends every row as CopyData and only its import goes by column: a
@@ -794,6 +799,28 @@ ignored, as nothing more can be sent, and the server rolls the
 transaction back as the connection ends. turborel-client has no close:
 a connection it drops ends without Terminate, rolled back by the
 server, the same end.
+
+
+#### D26. TLS 1.3 alone unless 1.2 is named; the key exchange groups checked and kept, the platform's offered
+
+turborel's server takes TLS 1.3 alone by default, and turborel-client
+offers TLS 1.3 alone unless `tls_least_version` is `1.2` (D2758). A
+connection over TLS here takes TLS 1.3 alone too, `TlsOptions.LeastVersion`
+`Tls13`, and TLS 1.2 as well where the setting, or the option, says
+`1.2`. A version other than `1.2` or `1.3` is refused before any
+connection, SQLSTATE 08001. .NET's TLS on Apple's systems speaks TLS 1.2
+at most, so there a connection asking TLS 1.3 alone fails before its
+handshake, SQLSTATE 08006, saying to name `1.2`, for a server that takes
+it; `prefer` then connects without TLS, as after any handshake that
+fails. CI checks TLS 1.3 is negotiated on Linux and Windows.
+
+`tls_key_exchange` names the groups, by commas, in order, in any case,
+`X25519MLKEM768,X25519,SECP256R1,SECP384R1` by default; a list of no
+group, of a name no group has, or of a group twice is refused, 08001.
+.NET's `SslStream` has no way to name the groups of a connection, so
+they are checked and kept, and the platform's TLS offers its own: on
+Linux OpenSSL's, which offers X25519MLKEM768 from OpenSSL 3.5, on
+Windows Schannel's.
 
 ---
 
