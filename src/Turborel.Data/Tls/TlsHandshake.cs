@@ -84,6 +84,13 @@ internal static class TlsHandshake
             await tls.DisposeAsync().ConfigureAwait(false);
             throw new TurborelException(e.SqlCode, e.SqlState, $"[DESIGN] the TLS handshake failed: {refusal ?? e.InnerException?.Message}{Advice(refusal, heard.First)}", e);
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Of a kind the platform's TLS throws alone, as Network.framework's
+            // SslException on macOS, the connection failure all the same.
+            await tls.DisposeAsync().ConfigureAwait(false);
+            throw new TurborelException(ConnectionFailure.SqlCode, ConnectionFailure.SqlState, $"[DESIGN] the TLS handshake failed: {refusal ?? e.Message}{Advice(refusal, heard.First)}", e);
+        }
 
         return (tls, new TlsChannel(tls.RemoteCertificate is { } remote ? remote.GetRawCertData() : null));
     }

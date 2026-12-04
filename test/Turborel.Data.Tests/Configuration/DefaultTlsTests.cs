@@ -102,6 +102,18 @@ public sealed class DefaultTlsTests : IDisposable
         await server.PlayedAsync();
     }
 
+    /// <summary>A handshake failing by an exception of a kind the platform's TLS throws alone, as Network.framework's on macOS, is a connection failure all the same.</summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT TLS by mode]")]
+    public async Task AnyHandshakeFailureIsAConnectionFailure()
+    {
+        TurborelException failed = await Assert.ThrowsAsync<TurborelException>(() =>
+            TlsHandshake.SecureAsync(new Refusing(), "localhost", new TlsOptions { VerifyAuthority = false, VerifyName = false, LeastVersion = TlsVersions.Least }, null, TestContext.Current.CancellationToken));
+        Assert.Equal(("08006", "[DESIGN] the TLS handshake failed: the platform's own; the server offers no TLS here"), (failed.SqlState, failed.Message[..failed.Message.IndexOf(':', 39)]));
+        Assert.IsType<NotSupportedException>(failed.InnerException);
+    }
+
     /// <summary>A server that sends nothing, or a byte that begins no TLS record, offers no TLS; one that sends a record, as an alert, failed another way, which has no advice.</summary>
     [Fact]
     [Verifies("[CLIENT TLS by mode]")]
@@ -110,5 +122,22 @@ public sealed class DefaultTlsTests : IDisposable
         Assert.Equal(string.Empty, TlsHandshake.Advice(null, 21));
         Assert.StartsWith("; the server offers no TLS", TlsHandshake.Advice(null, null), StringComparison.Ordinal);
         Assert.StartsWith("; the server offers no TLS", TlsHandshake.Advice(null, (byte)'E'), StringComparison.Ordinal);
+    }
+
+    // A stream whose every read and write fails by an exception no TLS
+    // failure is.
+    private sealed class Refusing : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("the platform's own");
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException("the platform's own");
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException("the platform's own");
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException("the platform's own");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException("the platform's own");
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException("the platform's own");
     }
 }
