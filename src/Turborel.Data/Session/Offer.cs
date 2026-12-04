@@ -25,6 +25,12 @@ public sealed record Offer
     /// <summary>Gets the capabilities asked for, by name.</summary>
     public IReadOnlyList<string> Capabilities { get; init; } = [];
 
+    /// <summary>Gets the database the connection is of, of those the server serves, an identifier, Hello's tag 21 <i>(extension)</i>; null for the server's default.</summary>
+    public string? Database { get; init; }
+
+    /// <summary>Gets the role the session sets as it signs in, as SET ROLE of it would, Hello's tag 22 <i>(extension)</i>; null for the user's default role.</summary>
+    public string? Role { get; init; }
+
     /// <summary>Gets the connection's attributes, each a name and a value, as the server shows them.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Attributes { get; init; } = [];
 

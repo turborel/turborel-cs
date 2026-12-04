@@ -206,7 +206,11 @@ public sealed partial class NativeConnection
         Offer offer = options.Offer;
         try
         {
-            var hello = new Request.Hello(login.User, login.Mechanism.Name, login.Mechanism.Initial(), offer.Capabilities, offer.Attributes);
+            var hello = new Request.Hello(login.User, login.Mechanism.Name, login.Mechanism.Initial(), offer.Capabilities, offer.Attributes)
+            {
+                Database = offer.Database,
+                Role = offer.Role,
+            };
             await HelloAsync(hello, cancellationToken).ConfigureAwait(false);
             await AuthenticateAsync(login.Mechanism, offer, cancellationToken).ConfigureAwait(false);
         }

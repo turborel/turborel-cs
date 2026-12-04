@@ -25,6 +25,8 @@ query and the service file, and its environment variable, if it has one
 | `tls_system_roots` | | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate`, `tls_key` | | PEM files of the client's certificate chain and key, to present | none |
 | `server_name` | | The name the server's certificate is checked against | the host's |
+| `database` | TURBOREL_DATABASE | The database, of those the server serves, an identifier *(extension)*; a URI's path names it too | none, the server's default |
+| `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would *(extension)* | none, the user's default role |
 
 The layers, each setting taken from the first that has it: the
 program's options or URI; the service file's section; the environment;

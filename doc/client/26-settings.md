@@ -19,7 +19,8 @@ public sealed class ConnectionOptions
         ChannelBinding = "channel_binding", ApplicationName = "application_name", ConnectTimeout = "connect_timeout",
         Service = "service", ServiceFile = "service_file", Passfile = "passfile", Target = "target",
         LoadBalance = "load_balance", TlsRoots = "tls_roots", TlsSystemRoots = "tls_system_roots",
-        TlsCertificate = "tls_certificate", TlsKey = "tls_key", ServerName = "server_name";
+        TlsCertificate = "tls_certificate", TlsKey = "tls_key", ServerName = "server_name",
+        Database = "database", Role = "role";
     public const string Scheme = "turborel://";
     public static IReadOnlyList<string> Keys { get; }
     public static IReadOnlyList<(string Variable, string Key)> Environment { get; }
@@ -45,6 +46,8 @@ public sealed record ConnectionSettings
     public string? Passfile { get; init; }
     public TargetRole Target { get; init; }
     public LoadBalance LoadBalance { get; init; }
+    public string? Database { get; init; }
+    public string? Role { get; init; }
     public TlsFiles Tls { get; init; }
     public KeyCache KeyCache { get; init; }
     public static ConnectionSettings Resolve(ConnectionOptions explicitOptions);
@@ -85,14 +88,20 @@ environment through a function the program gives. `FromEnvironment` reads
 the variables of `Environment`, each the setting of its name, a variable
 set but empty giving nothing. `FromUri` reads a connection URI, its user,
 password, hosts and settings percent-encoded, an IPv6 address in
-brackets; another scheme, a path, a setting not one of `Keys`, a pair
-without `=`, or a `%` not followed by two hexadecimal digits is refused.
+brackets, its path naming the database as `database` does, an empty
+one or `/` alone none; another scheme, a path of more than one segment,
+a setting not one of `Keys`, a pair without `=`, or a `%` not followed
+by two hexadecimal digits is refused.
 
 `host` names servers, comma-separated, each `name`, `name:port`,
 `[address]` or `[address]:port`, or a path, a Unix socket's or a named
 pipe's; a name of two colons or more is an IPv6 address unbracketed.
 `port` gives one port for all hosts that carry none, or one each.
-`connect_timeout` is whole seconds, 0 for no limit.
+`connect_timeout` is whole seconds, 0 for no limit. `database` *(extension)*
+names the database, of those the server serves, an identifier, none for
+the server's default; `role` *(extension)* the role the session sets as
+it signs in, as SET ROLE of it would, none for the user's default role.
+TURBOREL_DATABASE and TURBOREL_ROLE give them.
 
 ### Files
 
@@ -117,7 +126,9 @@ SCRAM-SHA-256 of a password, binding as `ChannelBinding` says, with the
 settings' `KeyCache`, shared by every connection they make; else by the
 certificate named, else by trust. A secret mechanism over plain TCP is
 refused before anything is sent. `ApplicationName` is sent as the
-connection attribute `application`. A server unreachable, refusing the
+connection attribute `application`, and `Database` and `Role` in Hello.
+A database not served is refused, 08004, before the user is proved, and
+a role not granted, 0P000, the connection closed. A server unreachable, refusing the
 user, or not of the role `Target` asks is passed for the next. A refusal
 not to be retried, SQLSTATE 08T01, ends the connecting at once, given as
 the server told it. With none kept, the failure is the one server's, or

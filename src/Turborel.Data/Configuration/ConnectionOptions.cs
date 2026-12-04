@@ -73,6 +73,12 @@ public sealed class ConnectionOptions
     /// <summary>The scheme a connection URI begins with.</summary>
     public const string Scheme = "turborel://";
 
+    /// <summary>The database, of those the server serves, an identifier <i>(extension)</i>.</summary>
+    public const string Database = "database";
+
+    /// <summary>The role the session sets as it signs in, as SET ROLE of it would <i>(extension)</i>.</summary>
+    public const string Role = "role";
+
     private readonly SortedDictionary<string, string> _values = new(StringComparer.Ordinal);
 
     /// <summary>Gets every setting's name.</summary>
@@ -80,6 +86,7 @@ public sealed class ConnectionOptions
     [
         Host, Port, User, Password, TlsMode, ChannelBinding, ApplicationName, ConnectTimeout, Service,
         ServiceFile, Passfile, Target, LoadBalance, TlsRoots, TlsSystemRoots, TlsCertificate, TlsKey, ServerName,
+        Database, Role,
     ];
 
     /// <summary>Gets the environment's variables, each with the setting it gives.</summary>
@@ -88,6 +95,7 @@ public sealed class ConnectionOptions
         ("TURBOREL_HOST", Host), ("TURBOREL_PORT", Port), ("TURBOREL_USER", User), ("TURBOREL_PASSWORD", Password),
         ("TURBOREL_TLS_MODE", TlsMode), ("TURBOREL_APPLICATION_NAME", ApplicationName), ("TURBOREL_CONNECT_TIMEOUT", ConnectTimeout),
         ("TURBOREL_SERVICE", Service), ("TURBOREL_SERVICE_FILE", ServiceFile), ("TURBOREL_PASSFILE", Passfile),
+        ("TURBOREL_DATABASE", Database), ("TURBOREL_ROLE", Role),
     ];
 
     /// <summary>Gets a value indicating whether none is set.</summary>
@@ -112,9 +120,9 @@ public sealed class ConnectionOptions
     }
 
     /// <summary>Gives the settings the connection URI <paramref name="uri"/> gives.</summary>
-    /// <param name="uri">The URI: <c>turborel://[user[:password]@][host[:port][,host[:port]]...][/][?setting=value[&amp;setting=value]...]</c>.</param>
+    /// <param name="uri">The URI: <c>turborel://[user[:password]@][host[:port][,host[:port]]...][/[database]][?setting=value[&amp;setting=value]...]</c>, its path naming the database.</param>
     /// <returns>The settings.</returns>
-    /// <exception cref="TurborelException">SQLSTATE 08001 if it is not one: another scheme, a path, a key that names no setting, a pair without <c>=</c>, or bad percent-encoding.</exception>
+    /// <exception cref="TurborelException">SQLSTATE 08001 if it is not one: another scheme, a path of more than one segment, a key that names no setting, a pair without <c>=</c>, or bad percent-encoding.</exception>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Design",
         "CA1054:URI-like parameters should not be strings",
@@ -125,12 +133,17 @@ public sealed class ConnectionOptions
         string rest = uri.StartsWith(Scheme, StringComparison.Ordinal) ? uri[Scheme.Length..] : throw Invalid($"[DESIGN] a connection URI begins with {Scheme}");
         (string before, string query) = Split(rest, '?') ?? (rest, string.Empty);
         (string authority, string path) = Split(before, '/') ?? (before, string.Empty);
-        if (path.Length > 0)
+        if (path.Contains('/', StringComparison.Ordinal))
         {
-            throw Invalid($"[DESIGN] a connection URI names no database, so has no path, not /{path}");
+            throw Invalid($"[EXTENSION] a connection URI's path names one database, not /{path}");
         }
 
         var options = new ConnectionOptions();
+        if (path.Length > 0)
+        {
+            options.Set(Database, Decode(path));
+        }
+
         int at = authority.LastIndexOf('@');
         (string userinfo, string hosts) = at < 0 ? (string.Empty, authority) : (authority[..at], authority[(at + 1)..]);
         if (userinfo.Length > 0)

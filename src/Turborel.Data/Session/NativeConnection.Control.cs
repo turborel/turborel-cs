@@ -119,11 +119,27 @@ public sealed partial class NativeConnection
     /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
     /// <returns>The task.</returns>
     /// <exception cref="TurborelException">The server's refusal, which closes the connection; a connection failure: <c>change-user</c> not granted, or the server gone.</exception>
-    public async Task ChangeUserAsync(string user, Mechanism mechanism, CancellationToken cancellationToken = default)
+    public Task ChangeUserAsync(string user, Mechanism mechanism, CancellationToken cancellationToken = default) =>
+        ChangeUserAsync(user, mechanism, null, cancellationToken);
+
+    /// <summary>
+    /// Authenticates the connection again as <paramref name="user"/>, as
+    /// the other overload does, the new session setting
+    /// <paramref name="role"/> as it begins, as SET ROLE of it would, over
+    /// the new user's default role, as Reset sets it again after.
+    /// </summary>
+    /// <param name="user">The user.</param>
+    /// <param name="mechanism">What proves the user.</param>
+    /// <param name="role">The role, an identifier; null for the new user's default role.</param>
+    /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="TurborelException">The server's refusal, which closes the connection, SQLSTATE 0P000 of a role not granted; a connection failure: <c>change-user</c>, or of a role <c>role</c>, not granted, or the server gone.</exception>
+    public async Task ChangeUserAsync(string user, Mechanism mechanism, string? role, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(mechanism);
         Needs(Capabilities.ChangeUser);
-        await SendAsync(new Request.ChangeUser(user, mechanism.Name, mechanism.Initial()), cancellationToken).ConfigureAwait(false);
+        NeedsUnless(role is null, Capabilities.Role);
+        await SendAsync(new Request.ChangeUser(user, mechanism.Name, mechanism.Initial()) { Role = role }, cancellationToken).ConfigureAwait(false);
         while (true)
         {
             switch (await ReceiveAsync(cancellationToken).ConfigureAwait(false))

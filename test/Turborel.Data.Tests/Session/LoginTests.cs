@@ -198,6 +198,23 @@ public sealed class LoginTests
         Assert.Equal("01T03", notice.SqlState);
     }
 
+    /// <summary>A ChangeUser naming a role fails before it is sent where <c>role</c> was not granted, the connection kept.</summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL ChangeUser 'U']")]
+    [Verifies("[PROTOCOL Capabilities]")]
+    public async Task ARoleNeedsItsCapability()
+    {
+        await using var server = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync(Capabilities.ChangeUser);
+            _ = await peer.ReadAsync();
+        });
+        await using NativeConnection connection = await NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", server.Port), "ann", new TrustMechanism(), Quick, TestContext.Current.CancellationToken);
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => connection.ChangeUserAsync("bob", new TrustMechanism(), "CLERK", TestContext.Current.CancellationToken));
+        Assert.Equal(("08006", false), (refused.SqlState, connection.IsLost));
+    }
+
     /// <summary>Terminate gives a failing commit's failure, which the server sends before it closes.</summary>
     [Fact]
     [Verifies("[PROTOCOL Terminate 'X']")]

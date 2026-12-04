@@ -46,6 +46,7 @@ public sealed partial class NativeConnection : IAsyncDisposable
     public Task PingAsync(CancellationToken cancellationToken = default);
     public Task ResetAsync(CancellationToken cancellationToken = default);
     public Task ChangeUserAsync(string user, Mechanism mechanism, CancellationToken cancellationToken = default);
+    public Task ChangeUserAsync(string user, Mechanism mechanism, string? role, CancellationToken cancellationToken = default);
 }
 
 public sealed record ConnectOptions { Offer Offer; Timeouts Timeouts; }
@@ -55,6 +56,8 @@ public sealed record Offer
     public static Offer None();
     public Offer Compressed();
     public Offer WithAttribute(string name, string value);
+    public string? Database { get; init; }
+    public string? Role { get; init; }
     public IReadOnlyList<string> Capabilities { get; init; }
     public IReadOnlyList<KeyValuePair<string, string>> Attributes { get; init; }
     public int CompressFrom { get; init; }
@@ -197,7 +200,15 @@ byte for byte; `Compressed()` adds compression, which begins after Ready:
 a frame of `CompressFrom` bytes or more, its header included, 1024 unless
 set, goes compressed where it comes out shorter;
 `WithAttribute` adds a connection attribute, such as `Offer.Application`,
-which every server reads, granted or not. `Has` tells whether a
+which every server reads, granted or not. `Database` *(extension)* names
+the database, of those the server serves, refused with 08004 before the
+user is proved if it serves none of the name; `Role` *(extension)* the
+role the session sets before its first statement, as SET ROLE of it
+would, over the user's default role, refused with 0P000, the connection
+closed, if it is granted neither to the user nor to PUBLIC. Each goes in
+Hello whether or not `database` and `role` are granted, as every server
+of this release reads them. A default role granted no more is passed
+over and told by a Notice of 01T03 before Ready. `Has` tells whether a
 capability was granted; a method that needs one not granted fails before
 it sends anything.
 
@@ -224,8 +235,10 @@ gone, each setting told again; its authentication and cancel key kept.
 `ChangeUserAsync`, once `change-user` is granted, logs in again as
 `user` by the steps of a login, and renews the session as `ResetAsync`
 does, as that user's, under a new cancel key; no transaction is active
-after it, and the last statement's warning is gone. A refusal ends the
-connection; a SCRAM mechanism's keys are kept in its cache, as
+after it, and the last statement's warning is gone. The new session
+begins with the new user's default role, or, once `role` is granted, the
+role `role` names, which `ResetAsync` sets again after. A refusal ends
+the connection; a SCRAM mechanism's keys are kept in its cache, as
 turborel-client keeps them. `SetQueryAttributes`, once
 `query-attributes` is granted, sets the attributes each later Query and
 Execute carries, read in SQL by QUERY_ATTRIBUTE; none, for none.

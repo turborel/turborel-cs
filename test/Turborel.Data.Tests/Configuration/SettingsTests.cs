@@ -42,7 +42,30 @@ public sealed class SettingsTests
     }
 
     /// <summary>
-    /// A URI of another scheme, of a path, of a key that names no setting, of
+    /// The URI's path names the database, percent-encoded, an empty one or
+    /// / alone none; the settings database and role, and TURBOREL_DATABASE
+    /// and TURBOREL_ROLE, give the database and role a connection names.
+    /// </summary>
+    [Fact]
+    [Verifies("[CLIENT The connection URI]")]
+    [Verifies("[CLIENT Where settings come from]")]
+    public void DatabaseAndRoleAreNamed()
+    {
+        var sales = ConnectionSettings.ResolveIn(ConnectionOptions.FromUri("turborel://ann@db1/%22Hr%22?role=clerk"), NoEnvironment);
+        Assert.Equal(("\"Hr\"", "clerk"), (sales.Database, sales.Role));
+        Assert.Equal((null, null), (ConnectionSettings.ResolveIn(ConnectionOptions.FromUri("turborel://ann@db1/"), NoEnvironment).Database, ConnectionSettings.ResolveIn(ConnectionOptions.FromUri("turborel://ann@db1"), NoEnvironment).Role));
+        var told = ConnectionSettings.ResolveIn(new ConnectionOptions().Set(ConnectionOptions.User, "ann"), name => name switch
+        {
+            "TURBOREL_DATABASE" => "sales",
+            "TURBOREL_ROLE" => "clerk",
+            _ => null,
+        });
+        Assert.Equal(("sales", "clerk"), (told.Database, told.Role));
+    }
+
+    /// <summary>
+    /// A URI of another scheme, of a path of more than one segment, of a key
+    /// that names no setting, of
     /// a pair without <c>=</c>, or of a bad <c>%</c> is refused, SQLSTATE 08001;
     /// so is a word no setting takes, a port that is no number, and no user.
     /// </summary>
@@ -51,7 +74,7 @@ public sealed class SettingsTests
     [Verifies("[CLIENT Where settings come from]")]
     public void MalformedUriOrSettingIsRefused()
     {
-        foreach (string uri in new[] { "other://a@b", "turborel://a@b/db", "turborel://a@b/?colour=red", "turborel://a@b/?tls_mode", "turborel://a%4@b", "turborel://a%FF@b" })
+        foreach (string uri in new[] { "other://a@b", "turborel://a@b/db/more", "turborel://a@b/?colour=red", "turborel://a@b/?tls_mode", "turborel://a%4@b", "turborel://a%FF@b" })
         {
             Assert.Equal("08001", Assert.Throws<TurborelException>(() => ConnectionOptions.FromUri(uri)).SqlState);
         }

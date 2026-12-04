@@ -66,6 +66,12 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
     /// <summary>Gets whether the servers are tried in order.</summary>
     public LoadBalance LoadBalance { get; init; }
 
+    /// <summary>Gets the database, of those the server serves <i>(extension)</i>; null for the server's default.</summary>
+    public string? Database { get; init; }
+
+    /// <summary>Gets the role the session sets as it signs in <i>(extension)</i>; null for the user's default role.</summary>
+    public string? Role { get; init; }
+
     /// <summary>Gets the files TLS is made of.</summary>
     public TlsFiles Tls { get; init; } = new(null, false, null, null, null);
 
@@ -186,6 +192,8 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
             Passfile = options.Get(ConnectionOptions.Passfile) ?? AtHome(DefaultPassfile),
             Target = Read(options, ConnectionOptions.Target, SettingWords.Role, TargetRole.Any),
             LoadBalance = Read(options, ConnectionOptions.LoadBalance, SettingWords.Balance, LoadBalance.Disable),
+            Database = options.Get(ConnectionOptions.Database),
+            Role = options.Get(ConnectionOptions.Role),
             Tls = new TlsFiles(
                 options.Get(ConnectionOptions.TlsRoots),
                 Read(options, ConnectionOptions.TlsSystemRoots, SettingWords.Boolean, false),

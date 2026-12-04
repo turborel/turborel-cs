@@ -254,5 +254,9 @@ internal static class Failover
     // What a connection of the settings asks for: every capability but
     // compression, and the program's name, if given, as the attribute application.
     private static Offer OfferOf(ConnectionSettings settings) =>
-        settings.ApplicationName is { } name ? Offer.Default.WithAttribute(Offer.Application, name) : Offer.Default;
+        (settings.ApplicationName is { } name ? Offer.Default.WithAttribute(Offer.Application, name) : Offer.Default) with
+        {
+            Database = settings.Database,
+            Role = settings.Role,
+        };
 }

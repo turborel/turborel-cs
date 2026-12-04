@@ -21,11 +21,15 @@ defaults. A setting that cannot be read, a service that cannot be read,
 and settings that name no user are refused, SQLSTATE 08001.
 
 ```text
-turborel://[user[:password]@][host[:port][,host[:port]]...][/][?setting=value[&setting=value]...]
+turborel://[user[:password]@][host[:port][,host[:port]]...][/[database]][?setting=value[&setting=value]...]
 ```
 
 A URI's parts are percent-encoded, so `%2Frun%2Fturborel.sock` is a Unix
-socket; an IPv6 address is written in brackets. A service file holds
+socket; an IPv6 address is written in brackets. Its path names the
+database, of those the server serves, as the setting `database` does,
+so `/sales` is SALES; with none the connection is of the server's
+default *(extension)*. The setting `role` names the role the session
+sets as it signs in *(extension)*. A service file holds
 sections, `[name]`, of lines `setting = value`; `#` begins a comment. A
 password file holds lines `host:port:user:password`, `*` matching
 anything and `\` escaping the character after it; it is read only if it
