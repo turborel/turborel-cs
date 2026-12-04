@@ -38,6 +38,19 @@ internal abstract record Request
     /// <param name="w">The writer.</param>
     private protected abstract void WriteBody(WireWriter w);
 
+    /// <summary>Writes a string field of a tag, if it says something.</summary>
+    /// <param name="w">The writer.</param>
+    /// <param name="tag">Its tag.</param>
+    /// <param name="name">The string, or null for none.</param>
+    private protected static void WriteNamed(WireWriter w, byte tag, string? name)
+    {
+        if (name is not null)
+        {
+            w.WriteU8(tag);
+            w.WriteString(name);
+        }
+    }
+
     /// <summary>
     /// Writes tail tag 1, attributes, unless there are none; more than the
     /// server takes are refused before anything is sent, as the server would
@@ -104,6 +117,12 @@ internal abstract record Request
         IReadOnlyList<string> Capabilities,
         IReadOnlyList<KeyValuePair<string, string>> Attributes) : Request
     {
+        /// <summary>Gets the database the connection is of, tag 21, sent granted or not; null for the server's default.</summary>
+        internal string? Database { get; init; }
+
+        /// <summary>Gets the role the session sets as it begins, tag 22, sent granted or not; null for none.</summary>
+        internal string? Role { get; init; }
+
         /// <inheritdoc/>
         internal override byte Kind => RequestKinds.Hello;
 
@@ -119,6 +138,8 @@ internal abstract record Request
             w.WriteBytes(Initial.Span);
             w.WriteStrings(Capabilities);
             WriteAttributes(w, Attributes);
+            WriteNamed(w, TailTags.Database, Database);
+            WriteNamed(w, TailTags.Role, Role);
         }
     }
 
@@ -326,6 +347,9 @@ internal abstract record Request
     /// <param name="Initial">The mechanism's first bytes.</param>
     internal sealed record ChangeUser(string User, string Mechanism, ReadOnlyMemory<byte> Initial) : Request
     {
+        /// <summary>Gets the role the new session sets as it begins, tag 22, with <c>role</c>; null for none.</summary>
+        internal string? Role { get; init; }
+
         /// <inheritdoc/>
         internal override byte Kind => RequestKinds.ChangeUser;
 
@@ -338,6 +362,7 @@ internal abstract record Request
             w.WriteString(User);
             w.WriteString(Mechanism);
             w.WriteBytes(Initial.Span);
+            WriteNamed(w, TailTags.Role, Role);
         }
     }
 

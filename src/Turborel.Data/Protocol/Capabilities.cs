@@ -75,11 +75,17 @@ internal static class Capabilities
     /// <summary>The request CopyColumns, with <c>copy</c>: rows of a copy by column, as text.</summary>
     internal const string Columns = "columns";
 
+    /// <summary>Says Hello may name its database, tag 21, which every server of this release reads, granted or not <i>(extension)</i>.</summary>
+    internal const string Database = "database";
+
+    /// <summary>Says Hello and ChangeUser may name the role the session sets, tag 22, which every server of this release reads, granted or not <i>(extension)</i>.</summary>
+    internal const string Role = "role";
+
     /// <summary>Every capability, in the order of the protocol's table.</summary>
     internal static readonly IReadOnlyList<string> All =
     [
         Notices, Status, Diagnostics, Describe, Cursors, Ping, Reset, ChangeUser, QueryAttributes,
         ConnectionAttributes, MultiStatement, Compression, CommitPosition, Copy, RowCounts, GeneratedValues,
-        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns,
+        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns, Database, Role,
     ];
 }

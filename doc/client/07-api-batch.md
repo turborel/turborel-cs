@@ -78,7 +78,7 @@ User's Guide.
 
 ADO.NET's `DbBatch` and `DbBatchCommand`, of `System.Data.Common`;
 RULES.md D2. [CLIENT Pipelines] of
-[Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/02-library-connections.md).
+[Connection Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/04-library-connections.md).
 
 ## SEE ALSO
 

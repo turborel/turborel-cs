@@ -280,7 +280,7 @@ internal abstract record Reply
     /// <param name="Authorization">The session's authorization identifier.</param>
     /// <param name="Key">The key that cancels the session's statements, a secret.</param>
     /// <param name="Capabilities">The capabilities granted.</param>
-    /// <param name="Server">The server's product, as <c>turborel 0.0.0 (alpha)</c>.</param>
+    /// <param name="Server">The server's product, as <c>turborel 0.1.0</c>.</param>
     internal sealed record Ready(string Authorization, ReadOnlyMemory<byte> Key, IReadOnlyList<string> Capabilities, string Server) : Reply
     {
         /// <inheritdoc/>

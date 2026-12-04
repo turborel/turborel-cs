@@ -88,7 +88,7 @@ catch (TurborelException e)
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN, over Tls(127.0.0.1:17435)
+turborel 0.1.0, as ANN, over Tls(127.0.0.1:17435)
 the server is read-write
 ConnectionSettings(TcpHost { Name = localhost, Port = 17435 }, ann, VerifyFull, Any)
 ANN over Tls(127.0.0.1:17435)

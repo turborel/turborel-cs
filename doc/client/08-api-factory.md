@@ -130,7 +130,7 @@ ADO.NET's `DbProviderFactory`, `DbProviderFactories` and
 `DbConnectionStringBuilder`, of `System.Data.Common`; RULES.md D2 and
 D19. [CLIENT The connection URI] and [CLIENT Where settings come from]
 of
-[Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/02-library-connections.md).
+[Connection Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/04-library-connections.md).
 
 ## SEE ALSO
 

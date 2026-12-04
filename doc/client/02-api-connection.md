@@ -63,7 +63,7 @@ gives ends ([TurborelTransaction](06-api-transaction.md)). A connection
 runs one statement at a time: while a reader is open on it, it takes no
 other command (RULES.md D20).
 
-`ServerVersion` is the server's product, as `turborel 0.0.0 (alpha)`;
+`ServerVersion` is the server's product, as `turborel 0.1.0`;
 `Database` the catalog the server told, empty if it told none;
 `DataSource` the servers the settings name, as `host:port` or a socket's
 path. A turborel server serves one database, so `ChangeDatabase` is
@@ -91,7 +91,7 @@ See [TurborelDataSource](01-api-data-source.md), and
 
 ADO.NET's `DbConnection`, of `System.Data.Common`; RULES.md D2, D17,
 D20 and D23. [CLIENT Connecting] and [CLIENT Running statements] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md).
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md).
 
 ## SEE ALSO
 

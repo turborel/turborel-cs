@@ -1,5 +1,5 @@
 // The headings a citation may name (RULES.md D6, R-TRACE-2), copied from
-// Turborel's documents at the commit CONFORMANCE.md names, 45cb0d7f, each
+// Turborel's documents at the commit CONFORMANCE.md names, 3a07189e, each
 // page's title among them, so a citation names a section that exists. A
 // change of those documents' headings changes these with it.
 
@@ -28,6 +28,8 @@ internal static class Citations
         "JSON values",
         "The tail",
         "Opening a connection",
+        "A refusal before Hello",
+        "A refusal not to be retried",
         "Mechanisms",
         "Capabilities",
         "Requests",
@@ -70,13 +72,14 @@ internal static class Citations
         "Errors and notices",
         "Sample frames",
         "A worked example",
+        "See also",
     }.ToFrozenSet();
 
     /// <summary>
-    /// The headings of The Client Library, <c>doc/client/02-library.md</c>,
-    /// and of Settings, Pipelines and Pools,
-    /// <c>doc/client/02-library-connections.md</c>, cited
-    /// after the tag CLIENT. No heading is in both.
+    /// The headings of The Client Library, <c>doc/client/03-library.md</c>,
+    /// and of Connection Settings, Pipelines and Pools,
+    /// <c>doc/client/04-library-connections.md</c>, cited
+    /// after the tag CLIENT. See also is in both.
     /// </summary>
     internal static readonly FrozenSet<string> Client = new[]
     {
@@ -95,7 +98,7 @@ internal static class Citations
         "Debugging routines",
         "Copying and exporting",
         "The SQL-agent",
-        "Settings, Pipelines and Pools",
+        "Connection Settings, Pipelines and Pools",
         "Connecting by settings",
         "Where settings come from",
         "The connection URI",
@@ -103,8 +106,13 @@ internal static class Citations
         "The password file",
         "Several servers",
         "TLS by mode",
+        "Versions and key exchange",
+        "A certificate held in memory",
+        "What the certificate says",
+        "Replacing credentials",
         "Pipelines",
         "Pools",
         "The SCRAM key cache",
+        "See also",
     }.ToFrozenSet();
 }

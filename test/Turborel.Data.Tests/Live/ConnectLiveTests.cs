@@ -175,8 +175,10 @@ public sealed class ConnectLiveTests(LiveServer server)
 
     /// <summary>
     /// A TLS stream the program opened, bound to SCRAM before it is given,
-    /// carries SCRAM-SHA-256-PLUS by tls-server-end-point, over TLS 1.2 and
-    /// TLS 1.3 alike, the server proving it knows the verifier (RULES.md D8).
+    /// carries SCRAM-SHA-256-PLUS by tls-server-end-point, over TLS 1.3 and,
+    /// where the server takes it, TLS 1.2, the server proving it knows the
+    /// verifier (RULES.md D8); the server's default, TLS 1.3 alone, refuses
+    /// TLS 1.2.
     /// </summary>
     /// <param name="protocol">The TLS version asked for.</param>
     [Theory]
@@ -194,8 +196,15 @@ public sealed class ConnectLiveTests(LiveServer server)
         Assert.SkipWhen(protocol == SslProtocols.Tls13 && OperatingSystem.IsMacOS(), ".NET's TLS on macOS speaks TLS 1.2 at most; Linux's run shows TLS 1.3");
         using var tcp = new TcpClient();
         await tcp.ConnectAsync("127.0.0.1", LiveServer.Port, TestContext.Current.CancellationToken);
-        var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => IssuedByTheAuthority(certificate));
-        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost", EnabledSslProtocols = protocol }, TestContext.Current.CancellationToken);
+        await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => IssuedByTheAuthority(certificate));
+        var options = new SslClientAuthenticationOptions { TargetHost = "localhost", EnabledSslProtocols = protocol };
+        if (protocol == SslProtocols.Tls12 && !OperatingSystem.IsMacOS())
+        {
+            _ = await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() => tls.AuthenticateAsClientAsync(options, TestContext.Current.CancellationToken));
+            return;
+        }
+
+        await tls.AuthenticateAsClientAsync(options, TestContext.Current.CancellationToken);
         Assert.Equal(protocol, tls.SslProtocol);
         var scram = new ScramMechanism(LiveServer.Password) { Binding = ChannelBinding.Require };
         scram.Bind(new TlsChannel(tls.RemoteCertificate!.GetRawCertData()));

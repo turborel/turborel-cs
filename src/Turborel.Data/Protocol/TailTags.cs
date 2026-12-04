@@ -67,6 +67,12 @@ internal static class TailTags
     /// <summary>Called: a CALL's procedure and each <c>?</c> with its parameter's mode, of Prepared [PROTOCOL Parameter modes].</summary>
     internal const byte Called = 20;
 
+    /// <summary>Database: a string, the database a connection is of; of Hello [PROTOCOL Hello 'H'].</summary>
+    internal const byte Database = 21;
+
+    /// <summary>Role: a string, the role the session sets as it begins; of Hello and ChangeUser [PROTOCOL Hello 'H'].</summary>
+    internal const byte Role = 22;
+
     /// <summary>The most attributes a message takes [PROTOCOL The tail].</summary>
     internal const int MaxAttributes = 32;
 

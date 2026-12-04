@@ -44,7 +44,7 @@ public sealed class LoginTests
         });
 
         NativeConnection connection = await NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", server.Port), "ann", new TrustMechanism(), Quick, TestContext.Current.CancellationToken);
-        Assert.Equal(("ANN", "turborel 0.0.0 (alpha)"), (connection.Authorization, connection.Server));
+        Assert.Equal(("ANN", "turborel 0.1.0"), (connection.Authorization, connection.Server));
         Assert.Equal(["status", "ping"], connection.Granted);
         Assert.Equal("ANN", connection.Setting("SCHEMA"));
         Assert.Null(connection.Setting("SESSION.TIME_ZONE"));

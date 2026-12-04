@@ -1,4 +1,4 @@
-// Every sample frame of The Native Protocol at 45cb0d7f (RULES.md D21):
+// Every sample frame of The Native Protocol at 3a07189e (RULES.md D21):
 // the file read as its page lays it out; each client frame the driver
 // sends encoded byte for byte; each server frame decoded to what its
 // meaning says, its capabilities granted; each compressed one inflated to
@@ -30,6 +30,8 @@ public sealed class SampleFrameTests
         ["hello-attribute-longest"] = Hello("trust", [], [], [new(new string('a', 64), new string('v', 1024))]),
         ["hello-attributes-most"] = Hello("trust", [], [], [.. Enumerable.Range(0, 32).Select(i => new KeyValuePair<string, string>($"a{i}", string.Empty))]),
         ["hello-scram"] = Hello("scram-sha-256", Encoding.ASCII.GetBytes("n,,n=,r=abc"), [], NoAttributes),
+        ["hello-database"] = Hello("trust", [], [], NoAttributes) with { Database = "SALES" },
+        ["hello-role"] = Hello("trust", [], [], NoAttributes) with { Role = "CLERK" },
         ["answer"] = new Request.Answer(Encoding.ASCII.GetBytes("c=biws,r=abc,p=xyz")),
         ["answer-empty"] = new Request.Answer(Array.Empty<byte>()),
         ["cancel"] = new Request.Cancel(Enumerable.Repeat((byte)0xA5, 16).ToArray()),
@@ -56,6 +58,7 @@ public sealed class SampleFrameTests
         ["ping"] = new Request.Ping(),
         ["reset"] = new Request.Reset(),
         ["change-user"] = new Request.ChangeUser("BOB", "password", Encoding.ASCII.GetBytes("secret")),
+        ["change-user-role"] = new Request.ChangeUser("BOB", "password", Encoding.ASCII.GetBytes("secret")) { Role = "CLERK" },
         ["copy-in"] = new Request.CopyIn("S.T", ["ID", "NAME"], Ends: true),
         ["copy-in-every-column"] = new Request.CopyIn("T", [], Ends: false),
         ["copy-data"] = new Request.CopyData([["1", null], ["2", "b"]]),
@@ -68,7 +71,8 @@ public sealed class SampleFrameTests
         ["debug-break"] = new DebugRequest.Break(RoutineKind.Procedure, new SqlName("ANN", "RAISE_PAY"), 4, "PCT > 5"),
         ["debug-clear"] = new DebugRequest.Clear(1),
         ["debug-breakpoints"] = new DebugRequest.Breakpoints(),
-        ["debug-resume"] = new DebugRequest.Resume(ResumeAction.Over),
+        ["debug-resume"] = new DebugRequest.Resume(1, ResumeAction.Over),
+        ["debug-text"] = new DebugRequest.Text(RoutineKind.Procedure, new SqlName("ANN", "RAISE_PAY")),
         ["debug-interrupt"] = new DebugRequest.Interrupt(),
         ["debug-stack"] = new DebugRequest.Stack(),
     };
@@ -85,12 +89,12 @@ public sealed class SampleFrameTests
     [Verifies("[PROTOCOL Frames]")]
     public void TheFileIsReadAsItsPageLaysItOut()
     {
-        Assert.Equal(167, SampleFrame.All.Count);
+        Assert.Equal(173, SampleFrame.All.Count);
         Assert.Equal(SampleFrame.All.Count, SampleFrame.All.Select(f => f.Name).Distinct().Count());
         Assert.All(SampleFrame.All, f => Assert.Contains(f.Direction, (string[])["client", "server"]));
         Assert.All(SampleFrame.All, f => Assert.Equal((uint)f.Body.Length, BitConverter.ToUInt32(f.Frame, 1)));
         Assert.All(SampleFrame.All.SelectMany(f => f.Needs), need => Assert.Contains(need, Capabilities.All));
-        Assert.Equal(48, SampleFrame.All.Count(f => f.Direction == "client"));
+        Assert.Equal(52, SampleFrame.All.Count(f => f.Direction == "client"));
         Assert.Throws<FormatException>(() => SampleFrame.Read("client\tx\t-\tzz\tbad\n"));
     }
 

@@ -133,7 +133,7 @@ await connection.QueryAsync("ROLLBACK");
 [The Native Protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md);
 [PROTOCOL JSON values] for the JSON value's stored form;
 [CLIENT XML values] and [CLIENT UUIDs] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md).
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md).
 
 ## SEE ALSO
 

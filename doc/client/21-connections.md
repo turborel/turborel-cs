@@ -310,7 +310,7 @@ changes its user.
 [CLIENT Connecting], [CLIENT Timeouts], [CLIENT What a connection asks
 for], [CLIENT What the server tells], [CLIENT The SCRAM key cache],
 [CLIENT Running statements] and [CLIENT Controlling the session] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md).
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md).
 
 ## SEE ALSO
 

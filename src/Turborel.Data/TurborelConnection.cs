@@ -69,7 +69,7 @@ public sealed class TurborelConnection : DbConnection
             _ => h.ToString(),
         }));
 
-    /// <summary>Gets the server's product, as <c>turborel 0.0.0 (alpha)</c>; empty while closed.</summary>
+    /// <summary>Gets the server's product, as <c>turborel 0.1.0</c>; empty while closed.</summary>
     public override string ServerVersion => Native?.Server ?? string.Empty;
 
     /// <inheritdoc/>

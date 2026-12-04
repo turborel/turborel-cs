@@ -26,7 +26,7 @@ public sealed class DebuggerTests
 
     private static readonly DebugBreakpoint Set = new(1, new SqlName("ANN", "RAISE_PAY_1"), 4, "PCT > 5");
 
-    private static readonly DebugPause Pause = new(null, [new DebugFrame { Origin = null, Visible = true, Line = 1, Column = 1 }]);
+    private static readonly DebugPause Pause = new(1, null, null, [new DebugFrame { Origin = null, Visible = true, Line = 1, Column = 1 }]);
 
     /// <summary>
     /// Each request is sent and its answer read; a refusal keeps the
@@ -60,7 +60,8 @@ public sealed class DebuggerTests
         Assert.Null(await debugger.StackAsync(token));
         DebugEvent? paused = await debugger.WaitAsync(TimeSpan.FromSeconds(5), token);
         Assert.Equal((DebugEventKind.Paused, 1U), (paused?.Kind, Assert.Single(paused!.Pause!.Frames).Line));
-        await debugger.ResumeAsync(ResumeAction.Over, token);
+        await debugger.ResumeAsync(1, ResumeAction.Over, token);
+        Assert.Equal(new DebugText(new SqlName("ANN", "P_1"), "CREATE PROCEDURE P ()"), await debugger.TextAsync(RoutineKind.Procedure, new SqlName(string.Empty, "P"), token));
 
         _ = await c.QueryAsync("CALL P()", token);
         Assert.Equal(DebugEventKind.TimedOut, (await debugger.WaitAsync(cancellationToken: token))?.Kind);
@@ -167,8 +168,10 @@ public sealed class DebuggerTests
         Assert.Equal(Asked(new DebugRequest.Stack()), await peer.ExpectAsync(RequestKinds.Debug));
         await peer.WriteAsync('V', Answer(new DebugAnswer.Stack(null)));
         await peer.WriteAsync('W', Told(new DebugEvent(DebugEventKind.Paused, Pause)));
-        Assert.Equal(Asked(new DebugRequest.Resume(ResumeAction.Over)), await peer.ExpectAsync(RequestKinds.Debug));
+        Assert.Equal(Asked(new DebugRequest.Resume(1, ResumeAction.Over)), await peer.ExpectAsync(RequestKinds.Debug));
         await peer.WriteAsync('K', Replies.Complete());
+        Assert.Equal(Asked(new DebugRequest.Text(RoutineKind.Procedure, new SqlName(string.Empty, "P"))), await peer.ExpectAsync(RequestKinds.Debug));
+        await peer.WriteAsync('V', Answer(new DebugAnswer.Text(new DebugText(new SqlName("ANN", "P_1"), "CREATE PROCEDURE P ()"))));
         _ = await peer.ExpectAsync(RequestKinds.Query);
         await peer.WriteAsync('W', Told(new DebugEvent(DebugEventKind.TimedOut, null)));
         await peer.WriteAsync('K', Replies.Complete());
@@ -178,7 +181,7 @@ public sealed class DebuggerTests
         Assert.Equal(Asked(new DebugRequest.Clear(1)), await peer.ExpectAsync(RequestKinds.Debug));
         await peer.WriteAsync('K', Replies.Complete());
         _ = await peer.ExpectAsync(RequestKinds.Query);
-        await peer.WriteAsync('W', Told(new DebugEvent(DebugEventKind.Cancelled, null)));
+        await peer.WriteAsync('W', Told(new DebugEvent(DebugEventKind.Canceled, null)));
         await peer.WriteAsync('K', Replies.Complete());
         Assert.Equal(Asked(new DebugRequest.Detach()), await peer.ExpectAsync(RequestKinds.Debug));
         await peer.WriteAsync('K', Replies.Complete());

@@ -2,9 +2,12 @@
 // variable TURBOREL_TEST_TURBORELD names, its path or a command line that
 // runs one, as CI's `docker run ... ghcr.io/turborel/turborel:nightly`,
 // serving a database of the tests' own directory, whose log tells commit
-// positions, on the driver's own port, 17435, with its owner ANN, SCRAM's
+// positions, on the driver's own port, 17435, with its owner ANN, who signs
+// in by password or certificate, SCRAM's
 // verifiers of few iterations, TRUST_LOCAL, a Unix socket or named pipe,
-// and TLS of the tests' own certificates. Without the variable the live tests are
+// and TLS of the tests' own certificates, TLS 1.3 alone as the server's
+// default, but on macOS, whose .NET speaks TLS 1.2 at most, where it takes
+// TLS 1.2 too, so a local run works. Without the variable the live tests are
 // skipped, so the unit tests stay deterministic (R-TEST-5). CI sets it on
 // Linux, from the nightly image.
 
@@ -118,10 +121,19 @@ public sealed class LiveServer : IAsyncLifetime
     private static async Task MakeOwnersSchemaAsync()
     {
         NativeConnection owner = await NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", Port), Owner, new TrustMechanism()).ConfigureAwait(false);
-        await owner.SendAsync(new Request.Query($"CREATE SCHEMA AUTHORIZATION {Owner}", Ends: true, []), default).ConfigureAwait(false);
-        Reply reply = await owner.ReceiveAsync(default).ConfigureAwait(false);
+        string[] statements =
+        [
+            $"CREATE SCHEMA AUTHORIZATION {Owner}",
+            $"ALTER USER {Owner} SIGN IN BY PASSWORD OR CERTIFICATE",
+            .. (OperatingSystem.IsMacOS() ? new[] { "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'" } : []),
+        ];
+        foreach (string sql in statements)
+        {
+            await owner.SendAsync(new Request.Query(sql, Ends: true, []), default).ConfigureAwait(false);
+            _ = await owner.ReceiveAsync(default).ConfigureAwait(false) as Reply.Complete ?? throw new InvalidOperationException($"the server refused {sql}");
+        }
+
         await owner.TerminateAsync().ConfigureAwait(false);
-        _ = reply as Reply.Complete ?? throw new InvalidOperationException("the owner's schema was not made");
     }
 
     private static async Task<string?> ListeningAsync(Process process)

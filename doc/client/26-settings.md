@@ -152,7 +152,7 @@ See [Settings](../user/09-settings.md).
 [CLIENT The connection URI], [CLIENT The service file], [CLIENT The
 password file], [CLIENT Several servers], [CLIENT TLS by mode] and
 [CLIENT The SCRAM key cache] of
-[Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/02-library-connections.md).
+[Connection Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/04-library-connections.md).
 
 ## SEE ALSO
 

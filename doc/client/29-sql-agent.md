@@ -72,7 +72,7 @@ See [Pipelines and Pools](../user/08-pipelines-and-pools.md).
 ## STANDARD
 
 [CLIENT The SQL-agent] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md);
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md);
 ISO/IEC 9075:1992 §15.
 
 ## SEE ALSO

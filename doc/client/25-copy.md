@@ -156,7 +156,7 @@ See [Copying, Importing and Exporting](../user/07-copying.md).
 [PROTOCOL Capabilities] and [PROTOCOL Conversations] of
 [The Native Protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md);
 [CLIENT Copying and exporting] and [CLIENT Importing] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md);
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md);
 RFC 4180 for CSV.
 
 ## SEE ALSO

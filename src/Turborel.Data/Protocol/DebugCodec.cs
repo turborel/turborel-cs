@@ -1,8 +1,8 @@
 // What the server answers a Debug request with, Debugged 'V', and tells a
 // debugger unasked, Event 'W', with debugger *(extension)* [PROTOCOL
 // Debugged 'V'] [PROTOCOL Event 'W']: a connection's ID, a breakpoint, the
-// breakpoints, or a stack; an event, paused with its call stack, timed
-// out, cancelled or ended. A code of none of these is a malformed reply,
+// breakpoints, a stack, or a routine's text; an event, paused with its
+// number and call stack, timed out, canceled or ended. A code of none of these is a malformed reply,
 // which fails the connection, as turborel-protocol's debug module reads
 // it. The writers are the server's, for tests.
 
@@ -31,6 +31,10 @@ internal abstract record DebugAnswer
     /// <summary>3, stack's: the target's pause; null if it runs.</summary>
     /// <param name="Pause">The pause.</param>
     internal sealed record Stack(DebugPause? Pause) : DebugAnswer;
+
+    /// <summary>4, text's: the routine's specific name and its definition's text.</summary>
+    /// <param name="Written">The text.</param>
+    internal sealed record Text(DebugText Written) : DebugAnswer;
 }
 
 /// <summary>Reads and writes the debugger's replies.</summary>
@@ -47,6 +51,7 @@ internal static class DebugCodec
         1 => new DebugAnswer.Breakpoint(ReadBreakpoint(r)),
         2 => new DebugAnswer.Breakpoints(Reply.ReadList(r, ReadBreakpoint)),
         3 => new DebugAnswer.Stack(r.ReadFlag() ? ReadPause(r) : null),
+        4 => new DebugAnswer.Text(new DebugText(ReadName(r), r.ReadString())),
         var what => throw r.Malformed(Sections.Debugged, string.Create(CultureInfo.InvariantCulture, $"no Debugged reply is of kind {what}")),
     };
 
@@ -83,6 +88,11 @@ internal static class DebugCodec
                     WriteBreakpoint(w, each);
                 }
 
+                break;
+            case DebugAnswer.Text text:
+                w.WriteU8(4);
+                WriteName(w, text.Written.Routine);
+                w.WriteString(text.Written.Text);
                 break;
             default:
                 w.WriteU8(3);
@@ -143,25 +153,32 @@ internal static class DebugCodec
         WriteGiven(w, b.Condition);
     }
 
-    // A pause: its reason, a breakpoint's number or a step, then its frames.
+    // A pause: its number, its reason, a breakpoint's number or a step, the
+    // error of a condition that could not be judged if it failed, then its
+    // frames.
     private static DebugPause ReadPause(WireReader r)
     {
+        ulong number = r.ReadU64();
         uint? breakpoint = r.ReadU8() switch
         {
             0 => r.ReadU32(),
             StepReason => null,
             var reason => throw r.Malformed(Sections.Event, string.Create(CultureInfo.InvariantCulture, $"no pause is for reason {reason}")),
         };
-        return new DebugPause(breakpoint, Reply.ReadList(r, ReadFrame));
+        string? failure = ReadGiven(r);
+        return new DebugPause(number, breakpoint, failure, Reply.ReadList(r, ReadFrame));
     }
 
     private static void WritePause(WireWriter w, DebugPause pause)
     {
+        w.WriteU64(pause.Number);
         w.WriteU8(pause.Breakpoint is null ? StepReason : (byte)0);
         if (pause.Breakpoint is uint number)
         {
             w.WriteU32(number);
         }
+
+        WriteGiven(w, pause.Failure);
 
         w.WriteU32((uint)pause.Frames.Count);
         foreach (DebugFrame frame in pause.Frames)

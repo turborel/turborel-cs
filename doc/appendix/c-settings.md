@@ -61,7 +61,7 @@ their own, beside the connection's
 ## STANDARD
 
 [CLIENT Where settings come from] and [CLIENT Pools] of
-[Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/02-library-connections.md).
+[Connection Settings, Pipelines and Pools](https://github.com/turborel/turborel/blob/main/doc/client/04-library-connections.md).
 
 ## SEE ALSO
 

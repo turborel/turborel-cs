@@ -112,7 +112,7 @@ internal sealed class FakeServer : IAsyncDisposable
                 w.WriteString("ANN");
                 w.WriteRaw(key);
                 w.WriteStrings(capabilities);
-                w.WriteString("turborel 0.0.0 (alpha)");
+                w.WriteString("turborel 0.1.0");
             });
             return WriteAsync('R', body);
         }

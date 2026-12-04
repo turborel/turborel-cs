@@ -37,7 +37,7 @@ public sealed partial class NativeConnection : IAsyncDisposable
     /// <summary>Gets the session's authorization identifier, as Ready told it.</summary>
     public string Authorization { get; private set; } = string.Empty;
 
-    /// <summary>Gets the server's product, as <c>turborel 0.0.0 (alpha)</c>.</summary>
+    /// <summary>Gets the server's product, as <c>turborel 0.1.0</c>.</summary>
     public string Server { get; private set; } = string.Empty;
 
     /// <summary>Gets where the connection reached its server; null of a stream the program gave.</summary>

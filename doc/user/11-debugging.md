@@ -26,8 +26,9 @@ to it by `AttachAsync`. Here the target defines a procedure, the
 debugger sets a breakpoint at line 4 of its text, its UPDATE, and the
 target calls it. The CALL runs as a task of its own, and completes only
 once the debugger lets it go on. `WaitAsync` waits at most 10 seconds
-for each pause; the first is at the breakpoint, and `ResumeAction.Over`
-runs the UPDATE and pauses at the next statement, a step; there
+for each pause, and each resume names the pause it answers by its
+number; the first is at the breakpoint, and `ResumeAction.Over` runs the
+UPDATE and pauses at the next statement, a step; there
 `ResumeAction.Continue` lets the CALL run to its end. The innermost
 frame is the last.
 
@@ -64,13 +65,13 @@ foreach (ResumeAction then in new[] { ResumeAction.Over, ResumeAction.Continue }
     DebugPause pause = paused!.Pause!;
     DebugFrame frame = pause.Frames[^1];
     string why = pause.Breakpoint is uint number ? $"breakpoint {number}" : "a step";
-    Console.WriteLine($"paused at {why}: {frame.Origin?.Shown.Name} line {frame.Line}, column {frame.Column}");
+    Console.WriteLine($"pause {pause.Number}, at {why}: {frame.Origin?.Shown.Name} line {frame.Line}, column {frame.Column}");
     foreach (DebugNamed named in frame.Parameters.Concat(frame.Variables))
     {
         Console.WriteLine($"    {named.Name} {named.DataType} = {named.Value ?? "NULL"}");
     }
 
-    await debugger.ResumeAsync(then);
+    await debugger.ResumeAsync(pause.Number, then);
 }
 
 await call;
@@ -81,10 +82,10 @@ await target.QueryAsync("ROLLBACK");
 
 ```
 breakpoint 1 at ANN.RAISE_PAY_1 line 4
-paused at breakpoint 1: RAISE_PAY line 4, column 3
+pause 1, at breakpoint 1: RAISE_PAY line 4, column 3
     PCT INTEGER = 10
     N INTEGER = 0
-paused at a step: RAISE_PAY line 5, column 3
+pause 2, at a step: RAISE_PAY line 5, column 3
     PCT INTEGER = 10
     N INTEGER = 0
 the CALL completed
@@ -97,22 +98,25 @@ changes no salary.
 
 ## Stepping
 
-`ResumeAsync` lets a paused target go on: `Into` its next statement,
+`ResumeAsync` lets a paused target go on, naming the pause it answers by
+its number: `Into` its next statement,
 within a routine the statement invokes too; `Over` to the next statement
 of the same frame, or of the one it returns to; `Out` to the next
 statement of the frame this one returns to; or `Continue` to a
 breakpoint. `InterruptAsync` pauses a running target at its next
 statement. A breakpoint may carry a condition over the frame's
-parameters and variables, and pauses only where it is true.
-`BreakpointsAsync` lists the breakpoints, `ClearAsync` clears one, and
-`StackAsync` gives the paused target's frames again.
+parameters and variables, and pauses only where it is true; one that
+cannot be judged pauses all the same, its error in the pause's
+`Failure`. `BreakpointsAsync` lists the breakpoints, `ClearAsync` clears
+one, `StackAsync` gives the paused target's frames again, and
+`TextAsync` gives a routine's text, which its lines count in.
 
 ## When a pause ends by itself
 
 A paused target holds what it holds, its locks among them. It waits for
 its debugger at most DEBUGGER.PAUSE_TIMEOUT_MS and then goes on by
 itself, its debugger told by an event of kind `TimedOut`. A cancel of
-its statement ends a pause too, `Cancelled`. A debugger that detaches,
+its statement ends a pause too, `Canceled`. A debugger that detaches,
 or whose connection ends, lets its target go on as if never debugged.
 A target whose session ends detaches its debugger, which is told
 `Ended`.

@@ -35,7 +35,9 @@ internal static class SampleReplies
         ["debugged-stack"] = r => Paused(Assert.IsType<DebugAnswer.Stack>(Debugged(r)).Pause),
         ["event-paused"] = r => Paused(Told(r, DebugEventKind.Paused).Pause),
         ["event-timed-out"] = r => Assert.Null(Told(r, DebugEventKind.TimedOut).Pause),
-        ["event-cancelled"] = r => Assert.Null(Told(r, DebugEventKind.Cancelled).Pause),
+        ["event-canceled"] = r => Assert.Null(Told(r, DebugEventKind.Canceled).Pause),
+        ["event-paused-failed"] = r => Assert.Equal((2UL, 1U, "no Z", 0), (Told(r, DebugEventKind.Paused).Pause!.Number, ((Reply.Event)r).Told.Pause!.Breakpoint, ((Reply.Event)r).Told.Pause!.Failure, ((Reply.Event)r).Told.Pause!.Frames.Count)),
+        ["debugged-text"] = r => Assert.Equal(new DebugText(new SqlName("ANN", "RAISE_PAY"), "CREATE PROCEDURE RAISE_PAY ()\nBEGIN\nEND"), Assert.IsType<DebugAnswer.Text>(Debugged(r)).Written),
         ["event-ended"] = r => Assert.Null(Told(r, DebugEventKind.Ended).Pause),
         ["description"] = r => Assert.Equal(["NUMERIC(10,0)", "CHARACTER VARYING(5)"], Assert.IsType<Reply.Description>(r).Columns.Select(c => c.TypeWritten)),
         ["description-empty"] = r => Assert.Empty(Assert.IsType<Reply.Description>(r).Columns),
@@ -62,7 +64,7 @@ internal static class SampleReplies
         ["notice"] = r => Assert.Equal(("01004", null), (Assert.IsType<Reply.Notice>(r).SqlState, ((Reply.Notice)r).Diagnostics?.Severity)),
         ["notice-diagnostics"] = r => Assert.Equal("WARNING", Assert.IsType<Reply.Notice>(r).Diagnostics?.Severity),
         ["pong"] = r => Assert.IsType<Reply.Pong>(r),
-        ["status-server-version"] = r => Status(r, "SERVER_VERSION", "turborel 0.0.0 (alpha)"),
+        ["status-server-version"] = r => Status(r, "SERVER_VERSION", "turborel 0.1.0"),
         ["status-authorization"] = r => Status(r, "AUTHORIZATION", "ANN"),
         ["status-schema"] = r => Status(r, "SCHEMA", "ANN"),
         ["status-read-only"] = r => Status(r, "READ_ONLY", "NO"),
@@ -80,7 +82,7 @@ internal static class SampleReplies
 
     private static void Ready(Reply.Ready ready)
     {
-        Assert.Equal(("ANN", "turborel 0.0.0 (alpha)"), (ready.Authorization, ready.Server));
+        Assert.Equal(("ANN", "turborel 0.1.0"), (ready.Authorization, ready.Server));
         Assert.Equal(Enumerable.Repeat((byte)0xA5, 16), ready.Key.ToArray());
         Assert.Equal(["ping"], ready.Capabilities);
     }
@@ -106,7 +108,7 @@ internal static class SampleReplies
     // column 3, PCT 10, N null, cursor C closed.
     private static void Paused(DebugPause? pause)
     {
-        Assert.Equal(1U, pause?.Breakpoint);
+        Assert.Equal((1UL, 1U, (string?)null), (pause?.Number ?? 0, pause?.Breakpoint, pause?.Failure));
         DebugFrame frame = Assert.Single(pause!.Frames);
         Assert.Equal(new DebugOrigin(RoutineKind.Procedure, new SqlName("ANN", "RAISE_PAY"), new SqlName("ANN", "RAISE_PAY")), frame.Origin);
         Assert.Equal((true, 1UL, 4U, 3U), (frame.Visible, frame.Place, frame.Line, frame.Column));

@@ -221,7 +221,7 @@ and [PROTOCOL Conversations] of
 [The Native Protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md);
 [CLIENT Running statements], [CLIENT Prepared statements],
 [CLIENT Controlling the session] and [CLIENT What the server tells] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md).
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md).
 
 ## SEE ALSO
 

@@ -48,8 +48,8 @@ public enum DebugEventKind
     /// <summary>Paused longer than DEBUGGER.PAUSE_TIMEOUT_MS, it went on by itself.</summary>
     TimedOut = 1,
 
-    /// <summary>Its statement was cancelled while it was paused.</summary>
-    Cancelled = 2,
+    /// <summary>Its statement was canceled while it was paused.</summary>
+    Canceled = 2,
 
     /// <summary>Its session ended, and the debugger is detached.</summary>
     Ended = 3,
@@ -108,10 +108,17 @@ public sealed record DebugFrame
     public IReadOnlyList<DebugCursor> Cursors { get; init; } = [];
 }
 
-/// <summary>A target's pause: why, and its call stack.</summary>
+/// <summary>A target's pause: its number, why, and its call stack.</summary>
+/// <param name="Number">Its number, from 1, which a resume names.</param>
 /// <param name="Breakpoint">The number of the breakpoint it paused at; null of the end of a step.</param>
+/// <param name="Failure">Of a breakpoint whose condition could not be judged, the error judging it raised, its SQLCODE and SQLSTATE first; else null.</param>
 /// <param name="Frames">Its call stack, the outermost frame first.</param>
-public sealed record DebugPause(uint? Breakpoint, IReadOnlyList<DebugFrame> Frames);
+public sealed record DebugPause(ulong Number, uint? Breakpoint, string? Failure, IReadOnlyList<DebugFrame> Frames);
+
+/// <summary>The text of a routine's or a trigger's definition, which a breakpoint's line and a frame's place count in.</summary>
+/// <param name="Routine">The routine's specific name, or the trigger's name.</param>
+/// <param name="Text">The whole text of its definition.</param>
+public sealed record DebugText(SqlName Routine, string Text);
 
 /// <summary>What a debugger hears of its target, unasked.</summary>
 /// <param name="Kind">What happened.</param>

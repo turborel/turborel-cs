@@ -21,10 +21,10 @@ public sealed class DebugCodecTests
     [Verifies("[PROTOCOL Event 'W']")]
     public void ACodeOfNoneFailsTheConnection()
     {
-        _ = Wire.Fails(() => Wire.Decode('V', Wire.Hex("04")), Sections.Debugged);
+        _ = Wire.Fails(() => Wire.Decode('V', Wire.Hex("05")), Sections.Debugged);
         _ = Wire.Fails(() => Wire.Decode('W', Wire.Hex("04")), Sections.Event);
-        _ = Wire.Fails(() => Wire.Decode('W', Wire.Hex("00 02")), Sections.Event);
-        _ = Wire.Fails(() => Wire.Decode('W', Wire.Hex("00 01 01000000 01 03")), Sections.Event);
+        _ = Wire.Fails(() => Wire.Decode('W', Wire.Hex("00 0100000000000000 02")), Sections.Event);
+        _ = Wire.Fails(() => Wire.Decode('W', Wire.Hex("00 0100000000000000 01 00 01000000 01 03")), Sections.Event);
     }
 
     /// <summary>
@@ -49,9 +49,9 @@ public sealed class DebugCodecTests
             Cursors = [new DebugCursor("C", true, "VALUES 1")],
         };
         var bare = new DebugFrame();
-        byte[] body = Wire.Written(w => DebugCodec.WriteEvent(w, new DebugEvent(DebugEventKind.Paused, new DebugPause(3, [bare, full]))));
+        byte[] body = Wire.Written(w => DebugCodec.WriteEvent(w, new DebugEvent(DebugEventKind.Paused, new DebugPause(7, 3, "-103 42000 no Z", [bare, full]))));
         DebugPause pause = Assert.IsType<Reply.Event>(Wire.Decode('W', body)).Told.Pause!;
-        Assert.Equal(3U, pause.Breakpoint);
+        Assert.Equal((7UL, 3U, "-103 42000 no Z"), (pause.Number, pause.Breakpoint, pause.Failure));
         Assert.Equal((null, false, null, null, null), (pause.Frames[0].Origin, pause.Frames[0].Visible, pause.Frames[0].Place, pause.Frames[0].Line, pause.Frames[0].Column));
         DebugFrame back = pause.Frames[1];
         Assert.Equal((full.Origin, true, 12UL, 2U, 5U), (back.Origin, back.Visible, back.Place, back.Line, back.Column));

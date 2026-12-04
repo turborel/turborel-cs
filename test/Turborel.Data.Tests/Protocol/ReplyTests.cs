@@ -152,11 +152,11 @@ public sealed class ReplyTests
     public void TheOtherReplies()
     {
         byte[] key = [.. Enumerable.Repeat((byte)0xAA, 16)];
-        byte[] ready = Wire.Join(Wire.Str("ANN"), key, Wire.Hex("01000000"), Wire.Str("ping"), Wire.Str("turborel 0.0.0 (alpha)"));
+        byte[] ready = Wire.Join(Wire.Str("ANN"), key, Wire.Hex("01000000"), Wire.Str("ping"), Wire.Str("turborel 0.1.0"));
 
         Assert.Equal(Wire.Hex("0102"), Assert.IsType<Reply.Challenge>(Wire.Decode('C', Wire.Hex("02000000 0102"))).Bytes.ToArray());
         Reply.Ready r = Assert.IsType<Reply.Ready>(Wire.Decode('R', ready));
-        Assert.Equal(("ANN", "turborel 0.0.0 (alpha)"), (r.Authorization, r.Server));
+        Assert.Equal(("ANN", "turborel 0.1.0"), (r.Authorization, r.Server));
         Assert.Equal(key, r.Key.ToArray());
         Assert.Equal(["ping"], r.Capabilities);
         Assert.DoesNotContain("AA", r.ToString(), StringComparison.Ordinal);

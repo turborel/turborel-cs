@@ -54,7 +54,7 @@ public sealed class DebuggerLiveTests(LiveServer server)
         ulong id = await target.Debugger.IdAsync(TestContext.Current.CancellationToken);
         await debugger.AttachAsync(id, TestContext.Current.CancellationToken);
         Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.AttachAsync(id, TestContext.Current.CancellationToken))).SqlState);
-        Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.ResumeAsync(ResumeAction.Into, TestContext.Current.CancellationToken))).SqlState);
+        Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.ResumeAsync(1, ResumeAction.Into, TestContext.Current.CancellationToken))).SqlState);
         TurborelException nowhere = await Assert.ThrowsAsync<TurborelException>(() => debugger.BreakAsync(RoutineKind.Procedure, new SqlName(string.Empty, p), 99, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal((-103, "42000"), (nowhere.SqlCode, nowhere.SqlState));
         Assert.Equal(-103, (await Assert.ThrowsAsync<TurborelException>(() => debugger.BreakAsync(RoutineKind.Function, new SqlName(string.Empty, p), 4, cancellationToken: TestContext.Current.CancellationToken))).SqlCode);
@@ -91,17 +91,18 @@ public sealed class DebuggerLiveTests(LiveServer server)
         Task<Outcome> call = target.QueryAsync($"CALL {p} (3)", TestContext.Current.CancellationToken);
         DebugPause at = await PausedAsync(debugger);
         DebugFrame frame = at.Frames[^1];
-        Assert.Equal((set.Number, true, 4U), (at.Breakpoint, frame.Visible, frame.Line));
+        Assert.Equal((1UL, set.Number, true, 4U), (at.Number, at.Breakpoint, frame.Visible, frame.Line));
         Assert.Equal((RoutineKind.Procedure, new SqlName("ANN", p)), (frame.Origin?.Kind, frame.Origin?.Shown));
         Assert.Equal(new DebugNamed("X", "INTEGER", new TurborelDecimal(3, 0)), Assert.Single(frame.Parameters));
         Assert.Equal(new DebugNamed("Y", "INTEGER", new TurborelDecimal(0, 0)), Assert.Single(frame.Variables));
         Assert.Equal(at.Frames.Count, (await debugger.StackAsync(TestContext.Current.CancellationToken))?.Frames.Count);
 
-        await debugger.ResumeAsync(ResumeAction.Over, TestContext.Current.CancellationToken);
+        await debugger.ResumeAsync(at.Number, ResumeAction.Over, TestContext.Current.CancellationToken);
         DebugPause stepped = await PausedAsync(debugger);
+        Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.ResumeAsync(at.Number, ResumeAction.Over, TestContext.Current.CancellationToken))).SqlState);
         Assert.Equal(((uint?)null, 5U), (stepped.Breakpoint, stepped.Frames[^1].Line));
         Assert.Equal(new TurborelDecimal(6, 0), Assert.Single(stepped.Frames[^1].Variables).Value);
-        await debugger.ResumeAsync(ResumeAction.Continue, TestContext.Current.CancellationToken);
+        await debugger.ResumeAsync(stepped.Number, ResumeAction.Continue, TestContext.Current.CancellationToken);
         Assert.IsType<DoneOutcome>(await call);
 
         await debugger.ClearAsync(set.Number, TestContext.Current.CancellationToken);
@@ -112,8 +113,9 @@ public sealed class DebuggerLiveTests(LiveServer server)
 
         await debugger.InterruptAsync(TestContext.Current.CancellationToken);
         call = target.QueryAsync($"CALL {p} (5)", TestContext.Current.CancellationToken);
-        Assert.Null((await PausedAsync(debugger)).Breakpoint);
-        await debugger.ResumeAsync(ResumeAction.Continue, TestContext.Current.CancellationToken);
+        DebugPause interrupted = await PausedAsync(debugger);
+        Assert.Null(interrupted.Breakpoint);
+        await debugger.ResumeAsync(interrupted.Number, ResumeAction.Continue, TestContext.Current.CancellationToken);
         Assert.IsType<DoneOutcome>(await call);
         await debugger.DetachAsync(TestContext.Current.CancellationToken);
         Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.StackAsync(TestContext.Current.CancellationToken))).SqlState);
@@ -145,6 +147,68 @@ public sealed class DebuggerLiveTests(LiveServer server)
         _ = await ann.DoneAsync("COMMIT");
         Assert.Equal(4U, (await debugging.Debugger.BreakAsync(RoutineKind.Procedure, new SqlName("ANN", p), 4, cancellationToken: TestContext.Current.CancellationToken)).Line);
         await debugging.Debugger.DetachAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// The text of a procedure's definition, which its lines count in; a
+    /// breakpoint whose condition cannot be judged pauses all the same, its
+    /// pause carrying the error; a resume of another pause is refused,
+    /// TBD01, and changes nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Debugging routines]")]
+    [Verifies("[PROTOCOL Debug 'V']")]
+    [Verifies("[PROTOCOL Event 'W']")]
+    public async Task TextAndAConditionThatCannotBeJudged()
+    {
+        server.Require();
+        await using NativeConnection target = await Live.ConnectAsync();
+        await using NativeConnection debugging = await Live.ConnectAsync();
+        string p = await DefinedAsync(target);
+        TurborelDebugger debugger = debugging.Debugger;
+        await debugger.AttachAsync(await target.Debugger.IdAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        DebugText text = await debugger.TextAsync(RoutineKind.Procedure, new SqlName(string.Empty, p), TestContext.Current.CancellationToken);
+        Assert.Equal(("ANN", "  SET Y = X * 2;"), (text.Routine.Schema, text.Text.Split('\n')[3]));
+        _ = await debugger.BreakAsync(RoutineKind.Procedure, new SqlName(string.Empty, p), 4, "NOWHERE > 0", TestContext.Current.CancellationToken);
+        target.Autocommit = true;
+        Task<Outcome> call = target.QueryAsync($"CALL {p} (3)", TestContext.Current.CancellationToken);
+        DebugPause failed = await PausedAsync(debugger);
+        Assert.False(string.IsNullOrEmpty(failed.Failure));
+        Assert.Equal("TBD01", (await Assert.ThrowsAsync<TurborelException>(() => debugger.ResumeAsync(failed.Number + 1, ResumeAction.Continue, TestContext.Current.CancellationToken))).SqlState);
+        await debugger.ResumeAsync(failed.Number, ResumeAction.Continue, TestContext.Current.CancellationToken);
+        Assert.IsType<DoneOutcome>(await call);
+        await debugger.DetachAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// A detach lets the paused target go before it is answered, so another
+    /// connection attaches at once; a debugger its target's end detached
+    /// sends Detach once more, and it succeeds.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Debugging routines]")]
+    [Verifies("[PROTOCOL Debug 'V']")]
+    public async Task DetachLetsAnotherAttachAtOnce()
+    {
+        server.Require();
+        NativeConnection target = await Live.ConnectAsync();
+        await using NativeConnection first = await Live.ConnectAsync();
+        await using NativeConnection second = await Live.ConnectAsync();
+        string p = await DefinedAsync(target);
+        ulong id = await target.Debugger.IdAsync(TestContext.Current.CancellationToken);
+        await first.Debugger.AttachAsync(id, TestContext.Current.CancellationToken);
+        _ = await first.Debugger.BreakAsync(RoutineKind.Procedure, new SqlName(string.Empty, p), 4, cancellationToken: TestContext.Current.CancellationToken);
+        target.Autocommit = true;
+        Task<Outcome> call = target.QueryAsync($"CALL {p} (3)", TestContext.Current.CancellationToken);
+        _ = await PausedAsync(first.Debugger);
+        await first.Debugger.DetachAsync(TestContext.Current.CancellationToken);
+        await second.Debugger.AttachAsync(id, TestContext.Current.CancellationToken);
+        Assert.IsType<DoneOutcome>(await call);
+        await target.TerminateAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(DebugEventKind.Ended, (await second.Debugger.WaitAsync(Comes, TestContext.Current.CancellationToken))?.Kind);
+        await second.Debugger.DetachAsync(TestContext.Current.CancellationToken);
     }
 
     // A table and a procedure of ANN's, the procedure's lines numbered from

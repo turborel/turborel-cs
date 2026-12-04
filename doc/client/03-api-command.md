@@ -107,7 +107,7 @@ Guide.
 
 ADO.NET's `DbCommand`, of `System.Data.Common`; RULES.md D2, D17, D18,
 D20 and D22. [CLIENT Running statements] and [CLIENT Prepared statements] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md);
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md);
 [PROTOCOL Query 'Q'], [PROTOCOL Execute 'E'], [PROTOCOL Fetch 'F'] and
 [PROTOCOL Parameter modes] of
 [The Native Protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md).

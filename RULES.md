@@ -409,9 +409,9 @@ heading of the section that says it, as printed:
 - `[PROTOCOL <heading>]`, a heading of The Native Protocol,
   `doc/client/05-protocol.md`, as `[PROTOCOL Frames]`;
 - `[CLIENT <heading>]`, a heading of The Client Library,
-  `doc/client/02-library.md`, or of Settings, Pipelines and Pools,
-  `doc/client/02-library-connections.md`, which share no heading, as
-  `[CLIENT Pipelines]`;
+  `doc/client/03-library.md`, or of Connection Settings, Pipelines and
+  Pools, `doc/client/04-library-connections.md`, which share only See
+  also, as `[CLIENT Pipelines]`;
 - `[DESIGN] D<n>`, a decision of this file;
 - `[TOOL] R-<id>`, a rule the checks tool holds, for the tool's own
   tests.
@@ -698,7 +698,7 @@ it.
 Turborel keeps sample frames of every request and reply beside The Native
 Protocol, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/Turborel.Data.Tests/Fixtures/05-protocol-frames.tsv`,
-taken at the commit CONFORMANCE.md pins its headings at, 45cb0d7f, rather
+taken at the commit CONFORMANCE.md pins its headings at, 3a07189e, rather
 than Turborel's own, so a run is the same wherever it is made and needs
 no checkout of Turborel. Every server frame of it is decoded, every client
 frame the driver sends encoded byte for byte, and each compressed one
@@ -732,8 +732,8 @@ ADO.NET has no debugger, of a `TurborelConnection`, is a
 `TurborelDebugger`, whose calls are turborel-client's `debug_` ones, named
 as .NET names them and async alone, as the low-level client is (D15):
 `IdAsync`, `AttachAsync`, `BreakAsync`, `ClearAsync`, `BreakpointsAsync`,
-`WaitAsync`, `StackAsync`, `ResumeAsync`, `InterruptAsync` and
-`DetachAsync`. A `TurborelConnection`'s refuses a call while a reader is
+`WaitAsync`, `StackAsync`, `ResumeAsync` of a pause's number,
+`TextAsync`, `InterruptAsync` and `DetachAsync`. A `TurborelConnection`'s refuses a call while a reader is
 open on it, TB910.
 
 An Event comes unasked, between requests, and ends none: one read among
@@ -801,8 +801,8 @@ server, the same end.
 
 - Turborel, `doc/client/05-protocol.md`, *The Native Protocol*,
   version 1: the requirements of the codec and every message.
-- Turborel, `doc/client/02-library.md`, *The Client Library*, and
-  `doc/client/02-library-connections.md`, *Settings, Pipelines and
+- Turborel, `doc/client/03-library.md`, *The Client Library*, and
+  `doc/client/04-library-connections.md`, *Settings, Pipelines and
   Pools*, and the crates turborel-client and turborel-protocol: the
   features to match, and the reference where the spec is silent or
   differs.

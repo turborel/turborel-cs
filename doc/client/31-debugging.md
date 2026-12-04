@@ -38,16 +38,18 @@ public sealed class TurborelDebugger
     public Task<IReadOnlyList<DebugBreakpoint>> BreakpointsAsync(CancellationToken cancellationToken = default);
     public Task<DebugEvent?> WaitAsync(TimeSpan? within = null, CancellationToken cancellationToken = default);
     public Task<DebugPause?> StackAsync(CancellationToken cancellationToken = default);
-    public Task ResumeAsync(ResumeAction how, CancellationToken cancellationToken = default);
+    public Task ResumeAsync(ulong pause, ResumeAction how, CancellationToken cancellationToken = default);
+    public Task<DebugText> TextAsync(RoutineKind kind, SqlName routine, CancellationToken cancellationToken = default);
     public Task InterruptAsync(CancellationToken cancellationToken = default);
 }
 
 public enum RoutineKind { Procedure = 0, Function = 1, Trigger = 2 }
 public enum ResumeAction { Into = 0, Over = 1, Out = 2, Continue = 3 }
-public enum DebugEventKind { Paused = 0, TimedOut = 1, Cancelled = 2, Ended = 3 }
+public enum DebugEventKind { Paused = 0, TimedOut = 1, Canceled = 2, Ended = 3 }
 public sealed record DebugBreakpoint(uint Number, SqlName Routine, uint Line, string? Condition);
 public sealed record DebugEvent(DebugEventKind Kind, DebugPause? Pause);
-public sealed record DebugPause(uint? Breakpoint, IReadOnlyList<DebugFrame> Frames);
+public sealed record DebugPause(ulong Number, uint? Breakpoint, string? Failure, IReadOnlyList<DebugFrame> Frames);
+public sealed record DebugText(SqlName Routine, string Text);
 public sealed record DebugFrame
 {
     public DebugOrigin? Origin { get; init; }
@@ -79,15 +81,22 @@ shows it, and `AttachAsync` attaches the debugger to the session of the
 connection of that ID: one of its own user's, or any if its user is the
 database's owner or holds the role MONITOR. `DetachAsync` ends the
 debugging: its breakpoints go, the events it has not read are dropped,
-and its target, if paused, goes on.
+and its target, if paused, goes on before the detach is answered, so
+another connection may attach at once. A debugger its target's end
+detached may detach once more, and it succeeds.
 
 `BreakAsync` sets a breakpoint at a line, from 1, of the text of a
 procedure, a function or a trigger, its lines counted from its CREATE's.
 The routine is named by its specific name, or by its name if it is the
 one routine of that kind so named; a trigger by its name. An empty
 schema is the session's default. The condition, a search condition over
-the frame's parameters and variables, pauses only where it is true. The
-breakpoint set names its routine by its specific name. `ClearAsync`
+the frame's parameters and variables, is judged by the target where the
+breakpoint is hit: where it is false nothing pauses and nothing is told,
+and one that cannot be judged pauses all the same, the pause's `Failure`
+its error. The breakpoint set names its routine by its specific name.
+`TextAsync` gives the whole text of a routine's or a trigger's
+definition, named as `BreakAsync` names it, with its specific name: a
+breakpoint's line and a frame's place count in it. `ClearAsync`
 clears a breakpoint by its number, and `BreakpointsAsync` gives them in
 the order they were set. The debugger sees into, and pauses in, only the
 routines its user owns or holds DEBUG on.
@@ -104,8 +113,9 @@ gives null if none does. Cancelling its token first throws
 connection, which goes on, and a later wait takes the event that comes. A notice
 or a status that comes in an event's place is taken, and gives null.
 
-A pause names the breakpoint it came to, or none at the end of a step,
-and its frames, the outermost first. A frame names its routine by its
+A pause has its `Number`, counted from 1, names the breakpoint it came
+to, or none at the end of a step, and gives its frames, the outermost
+first. A frame names its routine by its
 specific name and by the name it is shown by, none of a statement run
 directly; tells where it is, in characters of the routine's text and by
 line and column, each from 1; and gives its parameters and variables,
@@ -116,7 +126,11 @@ variables. A frame the debugger may not see into is not `Visible`, and
 gives its origin alone.
 
 `StackAsync` gives the paused target's pause again, or null while it
-runs. `ResumeAsync` lets the paused target go on: `Into` its next
+runs. `ResumeAsync` lets the target go on from the pause whose number
+it names, as its event or its stack gives it; a resume of another
+pause, or a second of one, is refused and changes nothing, so a word
+meant for a pause that timed out never lets the next one go. It goes on
+`Into` its next
 statement, in whatever frame; `Over` to the next of this frame, or of
 the one it returns to; `Out` to the next of the frame this one returns
 to; or `Continue` to a breakpoint. `InterruptAsync` pauses the running
@@ -129,9 +143,9 @@ The server refuses a request with one of these, the session kept:
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 08003 | -919 | `AttachAsync` of an ID of no connection served, or of one the user may not see |
-| 42000 | -104 | `BreakAsync` in a routine the user neither owns nor holds DEBUG on |
-| 42000 | -103 | `BreakAsync` of no such routine, or of no such line |
-| TBD01 | -910 | A request the target's state does not allow: `ResumeAsync` of a target not paused, a second `AttachAsync`, an attach to its own session, `ClearAsync` of no such breakpoint, or any request but `IdAsync` and `AttachAsync` of a debugger attached to none |
+| 42000 | -104 | `BreakAsync` or `TextAsync` of a routine the user neither owns nor holds DEBUG on |
+| 42000 | -103 | `BreakAsync` of no such routine, or of no such line; `TextAsync` of no such routine |
+| TBD01 | -910 | A request the target's state does not allow: `ResumeAsync` of a pause the target is not at, or a second of one, a second `AttachAsync`, an attach to its own session, `ClearAsync` of no such breakpoint, or any request but `IdAsync` and `AttachAsync` of a debugger attached to none |
 
 The driver's own:
 
@@ -153,7 +167,7 @@ See [Debugging Routines](../user/11-debugging.md) of the User's Guide.
 [PROTOCOL Event 'W'] of
 [The Native Protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md);
 [CLIENT Debugging routines] of
-[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/02-library.md);
+[The Client Library](https://github.com/turborel/turborel/blob/main/doc/client/03-library.md);
 RULES.md D23.
 
 ## SEE ALSO

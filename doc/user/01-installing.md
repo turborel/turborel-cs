@@ -57,7 +57,7 @@ Console.WriteLine(await command.ExecuteScalarAsync());
 ```
 
 ```
-connected to turborel 0.0.0 (alpha)
+connected to turborel 0.1.0
 hello, from turborel
 ```
 

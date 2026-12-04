@@ -1,14 +1,15 @@
 // The Debug request, kind V, of a connection granted debugger
 // *(extension)*, by what it asks [PROTOCOL Debug 'V']: identify, attach a
-// connection's ID, detach, break, clear, breakpoints, resume, interrupt
-// and stack, as turborel-protocol's DebugRequest writes them.
+// connection's ID, detach, break, clear, breakpoints, resume of a pause,
+// interrupt, stack and text, as turborel-protocol's DebugRequest writes
+// them.
 
 using Turborel.Data.Debugging;
 using Turborel.Data.Types;
 
 namespace Turborel.Data.Protocol;
 
-/// <summary>A Debug request, one of its nine asks.</summary>
+/// <summary>A Debug request, one of its ten asks.</summary>
 internal abstract record DebugRequest : Request
 {
     /// <inheritdoc/>
@@ -94,15 +95,20 @@ internal abstract record DebugRequest : Request
         private protected override byte What => 5;
     }
 
-    /// <summary>6, resume: the paused target told how to go on.</summary>
+    /// <summary>6, resume: the target, paused at the pause of a number, told how to go on.</summary>
+    /// <param name="Pause">The number of the pause it answers.</param>
     /// <param name="How">How it goes on.</param>
-    internal sealed record Resume(ResumeAction How) : DebugRequest
+    internal sealed record Resume(ulong Pause, ResumeAction How) : DebugRequest
     {
         /// <inheritdoc/>
         private protected override byte What => 6;
 
         /// <inheritdoc/>
-        private protected override void WriteAsk(WireWriter w) => w.WriteU8((byte)How);
+        private protected override void WriteAsk(WireWriter w)
+        {
+            w.WriteU64(Pause);
+            w.WriteU8((byte)How);
+        }
     }
 
     /// <summary>7, interrupt: the running target told to pause at its next statement.</summary>
@@ -117,5 +123,22 @@ internal abstract record DebugRequest : Request
     {
         /// <inheritdoc/>
         private protected override byte What => 8;
+    }
+
+    /// <summary>9, text: the text of a routine's or a trigger's definition, named as Break names it.</summary>
+    /// <param name="Of">What the routine is.</param>
+    /// <param name="Routine">Its name, as Break takes it.</param>
+    internal sealed record Text(RoutineKind Of, SqlName Routine) : DebugRequest
+    {
+        /// <inheritdoc/>
+        private protected override byte What => 9;
+
+        /// <inheritdoc/>
+        private protected override void WriteAsk(WireWriter w)
+        {
+            w.WriteU8((byte)Of);
+            w.WriteString(Routine.Schema);
+            w.WriteString(Routine.Name);
+        }
     }
 }

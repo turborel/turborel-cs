@@ -13,8 +13,8 @@ body:
       label: Reference
       options:
         - The Native Protocol (doc/client/05-protocol.md)
-        - The Client Library (doc/client/02-library.md)
-        - Settings, Pipelines and Pools (doc/client/02-library-connections.md)
+        - The Client Library (doc/client/03-library.md)
+        - Connection Settings, Pipelines and Pools (doc/client/04-library-connections.md)
         - turborel-client's code
     validations:
       required: true
