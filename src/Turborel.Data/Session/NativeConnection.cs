@@ -235,8 +235,28 @@ public sealed partial class NativeConnection : IAsyncDisposable
     public async Task TerminateAsync(CancellationToken cancellationToken = default)
     {
         await SendAsync(new Request.Terminate(), cancellationToken).ConfigureAwait(false);
+        await EndedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads, after Terminate is sent, the server's last replies to the end
+    /// of the stream, as the server ends every connection [PROTOCOL The end
+    /// of a connection]: a request sent after it is answered by nothing,
+    /// and a failure the server sends before it closes is given.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="TurborelException">As <see cref="TerminateAsync"/>'s, but its sending's.</exception>
+    internal async Task EndedAsync(CancellationToken cancellationToken)
+    {
         TimeSpan? within = _bounded ? ReadTimeout ?? Timeouts.TerminateWithin : null;
         Reply? last = await Waits.Within("receive", within, LastReplyAsync, cancellationToken).ConfigureAwait(false);
+        if (last is Reply.Error refused)
+        {
+            _ = Lose(refused.Failure.ToException());
+            await EndOfStreamAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await ClosedAsync().ConfigureAwait(false);
         _ = last switch
         {

@@ -1,5 +1,5 @@
 // The headings a citation may name (RULES.md D6, R-TRACE-2), copied from
-// Turborel's documents at the commit CONFORMANCE.md names, 3a07189e, each
+// Turborel's documents at the commit CONFORMANCE.md names, 3bcad7bf, each
 // page's title among them, so a citation names a section that exists. A
 // change of those documents' headings changes these with it.
 
@@ -32,6 +32,7 @@ internal static class Citations
         "A refusal not to be retried",
         "Mechanisms",
         "Capabilities",
+        "The end of a connection",
         "Requests",
         "Hello 'H'",
         "Answer 'A'",

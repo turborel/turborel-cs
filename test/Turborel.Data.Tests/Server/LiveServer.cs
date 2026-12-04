@@ -9,11 +9,14 @@
 // default, but where the platform's TLS has no TLS 1.3 it takes TLS 1.2
 // too, so a run there works. Without the variable the live tests are
 // skipped, so the unit tests stay deterministic (R-TEST-5). CI sets it on
-// Linux, from the nightly image.
+// Linux, from the nightly image. A second turboreld, in memory, on a port
+// the system picks, takes TCP over TLS alone, for the tests of its refusal
+// of a client in the clear; it starts when a test first asks for it.
 
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Turborel.Data.Authentication;
 using Turborel.Data.Protocol;
@@ -42,6 +45,8 @@ public sealed class LiveServer : IAsyncLifetime
     private static readonly TimeSpan StartWithin = TimeSpan.FromSeconds(60);
 
     private Process? _process;
+    private string? _turboreld;
+    private Task<(Process Process, int Port)>? _tlsOnly;
 
     /// <summary>Gets a value indicating whether a server runs for the live tests.</summary>
     internal bool Available => _process is not null;
@@ -66,48 +71,109 @@ public sealed class LiveServer : IAsyncLifetime
             return;
         }
 
+        _turboreld = turboreld;
         Certificates = TestCertificates.Make(Directory);
         Socket = OperatingSystem.IsWindows() ? @"\\.\pipe\turborel-cs-test" : Path.Combine(Directory, "s");
         await AddOwnerAsync(turboreld).ConfigureAwait(false);
-        _process = Process.Start(StartInfo(turboreld, [])) ?? throw new InvalidOperationException("turboreld did not start");
-        await _process.StandardInput.WriteLineAsync(Password).ConfigureAwait(false);
-        _process.StandardInput.Close();
-        // turboreld says where it listens on its standard error.
-        Task<string?> listening = ListeningAsync(_process);
-        if (await Task.WhenAny(listening, Task.Delay(StartWithin)).ConfigureAwait(false) != listening || await listening is null)
+        _process = Process.Start(StartInfo(turboreld, [], Served())) ?? throw new InvalidOperationException("turboreld did not start");
+        if (await ListenedAsync(_process, Password).ConfigureAwait(false) is null)
         {
             await DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException("turboreld did not listen within its time");
         }
 
-        // What it writes after is read and dropped, so no pipe fills and stops it.
-        _ = _process.StandardOutput.ReadToEndAsync();
-        _ = _process.StandardError.ReadToEndAsync();
         await MakeOwnersSchemaAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>The port of the second server, which takes TCP over TLS alone, started at the first call.</summary>
+    /// <returns>Its port.</returns>
+    internal async Task<int> TlsOnlyPortAsync()
+    {
+        Require();
+        _tlsOnly ??= StartTlsOnlyAsync();
+        return (await _tlsOnly.ConfigureAwait(false)).Port;
     }
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        if (_process is { } process)
+        await StopAsync(_process).ConfigureAwait(false);
+        _process = null;
+        // One that failed to start was stopped as it failed.
+        if (_tlsOnly is { } tlsOnly)
         {
-            _process = null;
-            if (!process.HasExited)
+            _tlsOnly = null;
+            await ((Task)tlsOnly).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (tlsOnly.IsCompletedSuccessfully)
             {
-                process.Kill(entireProcessTree: true);
+                await StopAsync((await tlsOnly.ConfigureAwait(false)).Process).ConfigureAwait(false);
             }
-
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            process.Dispose();
         }
 
         System.IO.Directory.Delete(Directory, recursive: true);
     }
 
+    private static async Task StopAsync(Process? process)
+    {
+        if (process is null)
+        {
+            return;
+        }
+
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        process.Dispose();
+    }
+
+    // Gives turboreld input on its standard input, then waits for the line
+    // of its standard error that says where it listens: the line, or null
+    // if none comes within its time. What it writes after is read and
+    // dropped, so no pipe fills and stops it.
+    private static async Task<string?> ListenedAsync(Process process, string input)
+    {
+        await process.StandardInput.WriteLineAsync(input).ConfigureAwait(false);
+        process.StandardInput.Close();
+        Task<string?> listening = ListeningAsync(process);
+        if (await Task.WhenAny(listening, Task.Delay(StartWithin)).ConfigureAwait(false) != listening || await listening is not { } line)
+        {
+            return null;
+        }
+
+        _ = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+        return line;
+    }
+
+    // The second server: in memory, TLS required, on a port the system
+    // picks, which it tells as it listens.
+    private async Task<(Process Process, int Port)> StartTlsOnlyAsync()
+    {
+        string socket = OperatingSystem.IsWindows() ? @"\\.\pipe\turborel-cs-test-tls" : Path.Combine(Directory, "t");
+        string[] start =
+        [
+            "--memory", "--set", "SERVER.PORT=0", "--set", $"SERVER.SOCKET={socket}", "--set", "SERVER.TLS=REQUIRED",
+            "--set", $"SERVER.TLS_CERTIFICATE={Certificates!.ServerFile}", "--set", $"SERVER.TLS_KEY={Certificates.ServerKeyFile}",
+        ];
+        Process process = Process.Start(StartInfo(_turboreld!, [], start)) ?? throw new InvalidOperationException("turboreld did not start");
+        // It says `listening at 127.0.0.1:<port>, <socket>`.
+        if (await ListenedAsync(process, string.Empty).ConfigureAwait(false) is { } line
+            && System.Text.RegularExpressions.Regex.Match(line, @"listening at [^ ,]+:(\d+)") is { Success: true } listening)
+        {
+            return (process, int.Parse(listening.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        await StopAsync(process).ConfigureAwait(false);
+        throw new InvalidOperationException("the TLS-only turboreld did not listen within its time");
+    }
+
     // The owner, made as the database is, before it is served.
     private async Task AddOwnerAsync(string turboreld)
     {
-        using Process adding = Process.Start(StartInfo(turboreld, ["user", "add", Owner, "--owner"]))
+        using Process adding = Process.Start(StartInfo(turboreld, ["user", "add", Owner, "--owner"], Served()))
             ?? throw new InvalidOperationException("turboreld did not start");
         await adding.StandardInput.WriteLineAsync(Password).ConfigureAwait(false);
         adding.StandardInput.Close();
@@ -151,9 +217,21 @@ public sealed class LiveServer : IAsyncLifetime
         return null;
     }
 
-    // turboreld's command line, the database and settings first, then the
+    // The database and settings of the server the tests run against.
+    private string[] Served()
+    {
+        string[] settings =
+        [
+            $"SERVER.PORT={Port}", "SERVER.TRUST_LOCAL=ON", $"SERVER.SOCKET={Socket}", "SERVER.PASSWORD_ITERATIONS=10000",
+            "SERVER.LOGIN_DELAY_MS=0", "SERVER.TLS=ON", $"SERVER.TLS_CERTIFICATE={Certificates!.ServerFile}",
+            $"SERVER.TLS_KEY={Certificates.ServerKeyFile}", $"SERVER.TLS_CLIENT_CA={Certificates.AuthorityFile}",
+        ];
+        return ["--dir", Path.Combine(Directory, "db"), "--log", Path.Combine(Directory, "log"), .. settings.SelectMany(s => new[] { "--set", s })];
+    }
+
+    // turboreld's command line, its database and settings first, then the
     // command, none to serve it.
-    private ProcessStartInfo StartInfo(string turboreld, string[] command)
+    private static ProcessStartInfo StartInfo(string turboreld, string[] command, string[] served)
     {
         // A command line's words are split at spaces: the program, then its first arguments.
         string[] words = turboreld.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -164,26 +242,9 @@ public sealed class LiveServer : IAsyncLifetime
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        string[] settings =
-        [
-            $"SERVER.PORT={Port}", "SERVER.TRUST_LOCAL=ON", $"SERVER.SOCKET={Socket}", "SERVER.PASSWORD_ITERATIONS=10000",
-            "SERVER.LOGIN_DELAY_MS=0", "SERVER.TLS=ON", $"SERVER.TLS_CERTIFICATE={Certificates!.ServerFile}",
-            $"SERVER.TLS_KEY={Certificates.ServerKeyFile}", $"SERVER.TLS_CLIENT_CA={Certificates.AuthorityFile}",
-        ];
-        foreach (string argument in words[1..])
+        foreach (string argument in words[1..].Concat(served))
         {
             start.ArgumentList.Add(argument);
-        }
-
-        foreach (string argument in new[] { "--dir", Path.Combine(Directory, "db"), "--log", Path.Combine(Directory, "log") })
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        foreach (string setting in settings)
-        {
-            start.ArgumentList.Add("--set");
-            start.ArgumentList.Add(setting);
         }
 
         foreach (string argument in command)

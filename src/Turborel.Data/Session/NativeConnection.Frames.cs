@@ -321,13 +321,16 @@ public sealed partial class NativeConnection
     // malformed, which loses the connection, or holds a value the client
     // cannot take, which fails its request alone once the rest of the
     // request's replies are read past, so the next request takes its own,
-    // as turborel-client's frames take it.
+    // as turborel-client's frames take it. An Error that fails the
+    // connection is the server's last reply: the connection is lost by it,
+    // and the stream read to its end and closed.
     private async Task<Reply> NextReplyAsync(CancellationToken cancellationToken, bool one = false)
     {
         (byte kind, ReadOnlyMemory<byte> body) = await NextFrameAsync(cancellationToken).ConfigureAwait(false);
+        Reply reply;
         try
         {
-            return Reply.Decode(kind, body);
+            reply = Reply.Decode(kind, body);
         }
         catch (TurborelException e)
         {
@@ -339,6 +342,44 @@ public sealed partial class NativeConnection
 
             throw;
         }
+
+        if (reply is Reply.Error { Failure.EndsConnection: true } fatal)
+        {
+            _ = Lose(fatal.Failure.ToException());
+            await EndOfStreamAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return reply;
+    }
+
+    // After the server's last reply, what it still sends read and dropped
+    // until the end of the stream, as the server ends every connection
+    // [PROTOCOL The end of a connection], within the time Terminate waits;
+    // then the stream closed. A reset or a wait that runs out ends it too:
+    // the server's reply is already read.
+    private async Task EndOfStreamAsync(CancellationToken cancellationToken)
+    {
+        TimeSpan? within = _bounded ? ReadTimeout ?? Timeouts.TerminateWithin : null;
+        try
+        {
+            await Waits.Within(
+                "receive",
+                within,
+                async token =>
+                {
+                    byte[] dropped = new byte[4096];
+                    while (await _stream.ReadAsync(dropped, token).ConfigureAwait(false) > 0)
+                    {
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is TurborelException or IOException or ObjectDisposedException)
+        {
+            // Ended all the same.
+        }
+
+        await ClosedAsync().ConfigureAwait(false);
     }
 
     // The next frame, its kind and body, inflated if it came compressed;

@@ -69,6 +69,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D24 | A copy sends rows of text by column, granted `columns`, and any other row by row |
 | D25 | A connection closed with a transaction open rolls it back, then ends its session |
 | D26 | TLS 1.3 alone unless 1.2 is named; the key exchange groups checked and kept, the platform's offered |
+| D27 | The server's last reply read, then the stream to its end, before the connection is taken as gone |
 
 ---
 
@@ -506,6 +507,9 @@ Where the driver departs from turborel-client, the reference it follows
   sends every row as CopyData and only its import goes by column: a
   program's text rows, an import's among them, take the faster path
   (D24).
+- An Error that fails the connection is followed by a read of the
+  stream to its end, then its close, where turborel-client keeps the
+  stream until the connection is dropped (D27).
 
 ### This driver's own
 
@@ -703,7 +707,7 @@ it.
 Turborel keeps sample frames of every request and reply beside The Native
 Protocol, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/Turborel.Data.Tests/Fixtures/05-protocol-frames.tsv`,
-taken at the commit CONFORMANCE.md pins its headings at, 3a07189e, rather
+taken at the commit CONFORMANCE.md pins its headings at, 3bcad7bf, rather
 than Turborel's own, so a run is the same wherever it is made and needs
 no checkout of Turborel. Every server frame of it is decoded, every client
 frame the driver sends encoded byte for byte, and each compressed one
@@ -827,7 +831,28 @@ they are checked and kept, and the platform's TLS offers its own: on
 Linux OpenSSL's, which offers X25519MLKEM768 from OpenSSL 3.5, on
 Windows Schannel's.
 
+
+#### D27. The server's last reply read, then the stream to its end, before the connection is taken as gone
+
+turborel's server ends every connection the same way: its last reply,
+its side shut down, what the client still sends read for up to 64 KiB or
+one second, then the close ([PROTOCOL The end of a connection]). The
+driver reads that last reply before the end on every platform, whatever
+it sent behind it. An Error that fails the connection loses it by that
+Error, as the server sent it, so the request it answers and every one
+after fail with it, not with 08006; the stream is then read to its end
+and closed. `TerminateAsync` reads the server's replies to the end, a
+request pipelined behind the Terminate answered by nothing, and after a
+failing commit's Error reads the rest. A refusal before Hello, as a
+server that takes TCP over TLS alone gives a client in the clear, 08004,
+is read and given. The read to the end waits as Terminate's does, at
+most the read timeout, else 60 seconds, and a reset or a wait that runs
+out ends it too, the reply already read. Over a named pipe the server
+closes at once after its last reply. The tests' fake servers end each
+connection in the same four steps.
+
 ---
+
 
 ## 8. References
 

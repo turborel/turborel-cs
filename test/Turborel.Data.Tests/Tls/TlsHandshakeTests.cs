@@ -242,6 +242,7 @@ public sealed class TlsHandshakeTests : IDisposable
             {
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate, ClientCertificateRequired = true, EnabledSslProtocols = protocols });
                 await serve(tls);
+                await FakeServer.EndAsync(accepted, tls);
             }
             catch (Exception e) when (e is IOException or System.Security.Authentication.AuthenticationException)
             {

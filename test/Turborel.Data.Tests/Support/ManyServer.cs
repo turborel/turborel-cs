@@ -2,7 +2,7 @@
 // connections (RULES.md R-TEST-5), each logged in, granted what it is
 // told, then answered as a quiet server answers: Ping by Pong, Reset and
 // any other request by Complete, a Query of WORK leaving its transaction
-// active, Terminate by closing; each request kept, so a test sees what the
+// active, Terminate by ending as the server ends a connection; each request kept, so a test sees what the
 // client sent.
 
 using System;
@@ -88,26 +88,33 @@ internal sealed class ManyServer : IAsyncDisposable
             try
             {
                 var peer = new FakeServer.Peer(client.GetStream(), null!);
-                _ = await peer.ExpectAsync(RequestKinds.Hello).ConfigureAwait(false);
-                await peer.ReadyAsync(_granted).ConfigureAwait(false);
-                while (true)
-                {
-                    (byte kind, byte[] body) = await peer.ReadAsync().ConfigureAwait(false);
-                    Requests.Enqueue(kind == RequestKinds.Query ? Encoding.UTF8.GetString(body, 4, BitConverter.ToInt32(body, 0)) : ((char)kind).ToString());
-                    if (kind == RequestKinds.Terminate || Hang)
-                    {
-                        return;
-                    }
-
-                    // A statement of WORK leaves its transaction active.
-                    bool active = kind == RequestKinds.Query && Requests.Last().Contains("WORK", StringComparison.Ordinal);
-                    await (kind == RequestKinds.Ping ? peer.WriteAsync('G', []) : peer.WriteAsync('K', Replies.Complete(active: active))).ConfigureAwait(false);
-                }
+                await ServedAsync(peer).ConfigureAwait(false);
+                await FakeServer.EndAsync(client, peer.Stream).ConfigureAwait(false);
             }
             catch (Exception e) when (e is IOException or EndOfStreamException or SocketException or ObjectDisposedException or InvalidOperationException)
             {
                 // The client went.
             }
+        }
+    }
+
+    // Logs the client in and answers it, until Terminate or a hang.
+    private async Task ServedAsync(FakeServer.Peer peer)
+    {
+        _ = await peer.ExpectAsync(RequestKinds.Hello).ConfigureAwait(false);
+        await peer.ReadyAsync(_granted).ConfigureAwait(false);
+        while (true)
+        {
+            (byte kind, byte[] body) = await peer.ReadAsync().ConfigureAwait(false);
+            Requests.Enqueue(kind == RequestKinds.Query ? Encoding.UTF8.GetString(body, 4, BitConverter.ToInt32(body, 0)) : ((char)kind).ToString());
+            if (kind == RequestKinds.Terminate || Hang)
+            {
+                return;
+            }
+
+            // A statement of WORK leaves its transaction active.
+            bool active = kind == RequestKinds.Query && Requests.Last().Contains("WORK", StringComparison.Ordinal);
+            await (kind == RequestKinds.Ping ? peer.WriteAsync('G', []) : peer.WriteAsync('K', Replies.Complete(active: active))).ConfigureAwait(false);
         }
     }
 }

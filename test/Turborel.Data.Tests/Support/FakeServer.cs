@@ -1,11 +1,12 @@
 // A server of the tests' own on loopback (RULES.md R-TEST-5): it takes a
 // connection, and any more the script asks for, and plays a script, reading the client's frames and writing
 // the replies the test gives, so a connection's behaviour is tested with
-// no turboreld, byte for byte.
+// no turboreld, byte for byte. Each connection ends as the server's do.
 
 using System;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using Turborel.Data.Protocol;
@@ -57,6 +58,41 @@ internal sealed class FakeServer : IAsyncDisposable
         using TcpClient client = await _listener.AcceptTcpClientAsync().ConfigureAwait(false);
         await using NetworkStream stream = client.GetStream();
         await script(new Peer(stream, this)).ConfigureAwait(false);
+        await EndAsync(client, stream).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends a connection as turborel's server ends every one [PROTOCOL The
+    /// end of a connection]: after its last reply, over TLS its close_notify
+    /// sent, its side shut down, what the client still sends read and thrown
+    /// away until it closes, 64 KiB are read or a second passes; the caller
+    /// then closes the socket.
+    /// </summary>
+    /// <param name="client">The connection.</param>
+    /// <param name="stream">Its stream, over TLS its <see cref="SslStream"/>.</param>
+    /// <returns>The task.</returns>
+    internal static async Task EndAsync(TcpClient client, Stream stream)
+    {
+        try
+        {
+            if (stream is SslStream tls)
+            {
+                await tls.ShutdownAsync().ConfigureAwait(false);
+            }
+
+            client.Client.Shutdown(SocketShutdown.Send);
+            using var second = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(1));
+            byte[] thrown = new byte[64 * 1024];
+            int read = 0;
+            while (read < thrown.Length && await stream.ReadAsync(thrown.AsMemory(read), second.Token).ConfigureAwait(false) is int got and > 0)
+            {
+                read += got;
+            }
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            // The client closed first, or the second passed.
+        }
     }
 
     // The next connection, and its client, which the caller disposes.

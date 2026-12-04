@@ -38,6 +38,7 @@ public sealed class CancelTests
                 (byte kind, byte[] body) = await cancel.ReadAsync();
                 Assert.Equal(RequestKinds.Cancel, kind);
                 Assert.Equal(key, body);
+                await FakeServer.EndAsync(client, cancel.Stream);
             }
         });
         var options = new ConnectOptions { Timeouts = new Timeouts(TimeSpan.FromSeconds(5), null) };

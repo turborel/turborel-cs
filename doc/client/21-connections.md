@@ -309,6 +309,13 @@ connection that ends without Terminate, lost or dropped, has its
 transaction rolled back by the server. A connection lost, by a failure or a timeout, says so by
 `IsLost`, and fails each later call.
 
+The server's last reply is read before the end of the stream, though
+requests were sent behind it: an Error that fails the connection, as a
+refusal before Hello or of a malformed request, is given as the server
+sent it, not as 08006, to the request it answers and to each after, and
+the stream is then read to its end and closed. After Terminate, requests
+sent behind it are answered by nothing (RULES.md D27).
+
 ### Cancelling
 
 `Canceller` gives a cancel of the connection's running statement, from
