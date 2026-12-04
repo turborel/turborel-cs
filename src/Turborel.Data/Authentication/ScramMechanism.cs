@@ -116,7 +116,7 @@ public sealed class ScramMechanism(string password) : Mechanism
         ScramExchange exchange = Begun();
         if (Binding == ChannelBinding.Require && !exchange.IsBound)
         {
-            throw ScramFailure.Refused("channel binding is required, and this connection is not bound");
+            throw ScramFailure.Refused("channel binding is required, and this connection is not bound: TLS alone binds one, TLS 1.2 only by a certificate that defines a binding, and channel_binding prefer takes it unbound, chosen knowingly");
         }
 
         (string, string, byte[] Salt, uint Iterations) first = exchange.Read(challenge);

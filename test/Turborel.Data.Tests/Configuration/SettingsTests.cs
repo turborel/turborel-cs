@@ -135,7 +135,7 @@ public sealed class SettingsTests
 
             var settings = ConnectionSettings.ResolveIn(explicitOptions, name => env.GetValueOrDefault(name));
             Assert.Equal([new TcpHost("prod-db", 7500)], settings.Hosts);
-            Assert.Equal((TlsMode.VerifyCa, "env-user", null, ChannelBinding.Prefer), (settings.TlsMode, settings.User, settings.ApplicationName, settings.ChannelBinding));
+            Assert.Equal((TlsMode.VerifyCa, "env-user", null, (ChannelBinding?)null), (settings.TlsMode, settings.User, settings.ApplicationName, settings.ChannelBinding));
             _ = explicitOptions.Set(ConnectionOptions.Service, "test");
             Assert.Equal([new TcpHost("test-db", 7600)], ConnectionSettings.ResolveIn(explicitOptions, name => env.GetValueOrDefault(name)).Hosts);
         }

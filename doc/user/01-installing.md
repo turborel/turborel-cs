@@ -41,12 +41,15 @@ The driver's standard interface is ADO.NET: a program makes a
 from it, and runs commands on them, as it would with any ADO.NET
 provider. The connection string names the server and the user; this
 server, on port 17435 of the program's own machine, trusts a local user,
-so no password is needed:
+so no password is needed. A connection over TCP takes TLS and verifies
+the server's certificate by default, so the string names the authority
+that signed it, `ca.pem`, as `turboreld --dir db tls init` makes
+`db/tls/ca.pem` for a server of one's own:
 
 ```csharp
 using Turborel.Data;
 
-await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann");
+await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await using TurborelConnection connection = await source.OpenConnectionAsync();
 Console.WriteLine($"connected to {connection.ServerVersion}");
 

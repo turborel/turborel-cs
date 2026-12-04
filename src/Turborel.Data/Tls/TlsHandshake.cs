@@ -62,7 +62,8 @@ internal static class TlsHandshake
         }
 
         string? refusal = null;
-        var tls = new SslStream(stream, leaveInnerStreamOpen: false, (_, certificate, chain, errors) =>
+        var heard = new HeardStream(stream);
+        var tls = new SslStream(heard, leaveInnerStreamOpen: false, (_, certificate, chain, errors) =>
         {
             refusal = trust.Refusal(certificate as X509Certificate2, chain, errors);
             return refusal is null;
@@ -81,10 +82,36 @@ internal static class TlsHandshake
         catch (TurborelException e)
         {
             await tls.DisposeAsync().ConfigureAwait(false);
-            throw new TurborelException(e.SqlCode, e.SqlState, $"[DESIGN] the TLS handshake failed: {refusal ?? e.InnerException?.Message}", e);
+            throw new TurborelException(e.SqlCode, e.SqlState, $"[DESIGN] the TLS handshake failed: {refusal ?? e.InnerException?.Message}{Advice(refusal, heard.First)}", e);
         }
 
         return (tls, new TlsChannel(tls.RemoteCertificate is { } remote ? remote.GetRawCertData() : null));
+    }
+
+    /// <summary>
+    /// What a client whose handshake failed may do, in turborel-client's
+    /// words, so the first connection the default <c>verify-full</c>
+    /// refuses says how to go on (RULES.md D28): a certificate refused is
+    /// trusted by naming its authority, or a weaker mode chosen knowingly;
+    /// a server that answers with no TLS, or ends the handshake unanswered,
+    /// is reached over plain TCP only by a mode chosen knowingly. Another
+    /// failure has no advice.
+    /// </summary>
+    /// <param name="refusal">Why the server's certificate was refused, if it was.</param>
+    /// <param name="first">The first byte the server sent, if any.</param>
+    /// <returns>The advice, beginning with its separator, or empty.</returns>
+    internal static string Advice(string? refusal, byte? first)
+    {
+        if (refusal is not null)
+        {
+            return "; the server's certificate does not verify: trust the authority that signed it by tls_roots (the turborel command's --tls FILE), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without verifying";
+        }
+
+        // A TLS record begins with its content type, 20 to 23 (RFC 8446
+        // §5.1); a server that sent none, or another byte, offers no TLS.
+        return first is null or < 20 or > 23
+            ? "; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP knowingly, by tls_mode disable or prefer (the turborel command's --tls-mode)"
+            : string.Empty;
     }
 
     /// <summary>The AppContext switch by which .NET's TLS on Apple's systems runs on Network.framework, which speaks TLS 1.3.</summary>

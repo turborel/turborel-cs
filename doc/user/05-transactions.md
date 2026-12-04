@@ -112,7 +112,7 @@ READ ONLY:
 using System.Data;
 using Turborel.Data;
 
-await using var connection = new TurborelConnection("host=localhost:17435;user=ann");
+await using var connection = new TurborelConnection("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await connection.OpenAsync();
 
 async Task RunAsync(string sql)

@@ -130,7 +130,7 @@ each statement is its own, under autocommit. Each column is read as
 ```csharp
 using Turborel.Data;
 
-await using var connection = new TurborelConnection("host=localhost:17435;user=ann");
+await using var connection = new TurborelConnection("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await connection.OpenAsync();
 
 await using (var create = new TurborelCommand(

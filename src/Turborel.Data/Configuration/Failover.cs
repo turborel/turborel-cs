@@ -46,7 +46,9 @@ internal static class Failover
             Shuffle(hosts, Seed());
         }
 
-        TlsOptions? tls = TlsOf(settings);
+        // A local socket uses no TLS, so settings of local hosts alone trust
+        // no authority, whatever the mode.
+        TlsOptions? tls = hosts.Any(h => h is TcpHost) ? TlsOf(settings) : null;
         var tried = new List<(string At, TurborelException Failure)>();
         foreach (ServerHost host in hosts)
         {
@@ -121,7 +123,7 @@ internal static class Failover
 
         if (verifies && files.Roots is null && !files.SystemRoots)
         {
-            throw Protocol.ConnectionFailure.Of("[DESIGN] no certificate authority is trusted: name a file of them, or the platform's");
+            throw Protocol.ConnectionFailure.Of($"[DESIGN] no certificate authority is trusted, and tls_mode {SettingWords.Of(settings.TlsMode)} verifies the server's certificate: name the PEM file of the authority that signed it by tls_roots (the turborel command's --tls FILE), or trust the platform's by tls_system_roots (--tls-system-roots), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without verifying, or disable, which is plain TCP");
         }
 
         if (settings.TlsCredentials is null && files.Certificate is not null && files.Key is null)
@@ -239,14 +241,14 @@ internal static class Failover
     }
 
     // What proves the user at host over target: SCRAM of a password, else
-    // the certificate named, else trust; a binding required refused where
-    // none can be.
+    // the certificate named, else trust, its channel bound as BindingFor
+    // says; a binding required refused where none can be.
     private static Mechanism Proof(ConnectionSettings settings, ServerHost host, Target target)
     {
         Mechanism proof = settings.PasswordFor(host) is { } password
-            ? new ScramMechanism(password) { Binding = settings.ChannelBinding, Cache = settings.KeyCache }
+            ? new ScramMechanism(password) { Binding = settings.BindingFor(binds: true, target is TlsTarget), Cache = settings.KeyCache }
             : settings.Tls.Certificate is not null || settings.TlsCredentials is not null ? new CertificateMechanism() : new TrustMechanism();
-        if (settings.ChannelBinding == ChannelBinding.Require && !(proof is ScramMechanism && target is TlsTarget))
+        if (settings.BindingFor(proof is ScramMechanism, target is TlsTarget) == ChannelBinding.Require && !(proof is ScramMechanism && target is TlsTarget))
         {
             throw new TurborelException(-919, "28000", "[DESIGN] channel binding is required: SCRAM over TLS alone binds one");
         }

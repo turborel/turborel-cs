@@ -100,6 +100,30 @@ public sealed class SettingsLiveTests(LiveServer server)
         Assert.Equal("28000", unbound.SqlState);
     }
 
+    /// <summary>
+    /// Settings that name no mode and no binding take verify-full and, for
+    /// SCRAM over it, a binding required: they connect to a server whose
+    /// authority TURBOREL_TLS_ROOTS names, and without it are refused
+    /// before connecting, saying to trust the authority by tls_roots or
+    /// name a weaker mode knowingly (RULES.md D28).
+    /// </summary>
+    [Fact]
+    [Verifies("[CLIENT Where settings come from]")]
+    [Verifies("[CLIENT TLS by mode]")]
+    [Verifies("[DESIGN] D28")]
+    public async Task TheDefaultVerifiesTheServerAndBindsScram()
+    {
+        server.Require();
+        string passfile = Path.Combine(server.Directory, $"pass-{Guid.NewGuid():N}");
+        await File.WriteAllTextAsync(passfile, $"localhost:{Port}:ann:{LiveServer.Password.Replace(":", "\\:", StringComparison.Ordinal)}\n", TestContext.Current.CancellationToken);
+        var options = ConnectionOptions.FromUri($"turborel://ann@localhost:{Port}/?passfile={Uri.EscapeDataString(passfile)}{TlsVersions.Setting}");
+        var verified = ConnectionSettings.ResolveIn(options, name => name == "TURBOREL_TLS_ROOTS" ? server.Certificates!.AuthorityFile : null);
+        Assert.Equal((TlsMode.VerifyFull, Data.Authentication.ChannelBinding.Require), (verified.TlsMode, verified.BindingFor(binds: true, overTls: true)));
+        await (await verified.ConnectAsync(TestContext.Current.CancellationToken)).TerminateAsync(TestContext.Current.CancellationToken);
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => ConnectionSettings.ResolveIn(options, _ => null).ConnectAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("tls_mode verify-full verifies the server's certificate: name the PEM file of the authority that signed it by tls_roots", refused.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A local socket's host is connected to with no TLS; the role asked is kept, or the server left, SQLSTATE 08001.</summary>
     [Fact]
     [Verifies("[CLIENT Several servers]")]

@@ -46,11 +46,11 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
     /// <summary>Gets the user's password, if given; else the password file's.</summary>
     public string? Password { get; init; }
 
-    /// <summary>Gets how TLS is used.</summary>
-    public TlsMode TlsMode { get; init; } = TlsMode.Prefer;
+    /// <summary>Gets how TLS is used over TCP, <see cref="TlsMode.VerifyFull"/> unless the settings name a weaker mode (RULES.md D28).</summary>
+    public TlsMode TlsMode { get; init; } = TlsMode.VerifyFull;
 
-    /// <summary>Gets whether SCRAM binds its channel.</summary>
-    public ChannelBinding ChannelBinding { get; init; } = ChannelBinding.Prefer;
+    /// <summary>Gets whether SCRAM binds its channel, if the settings name it; null takes <see cref="BindingFor"/>'s default.</summary>
+    public ChannelBinding? ChannelBinding { get; init; }
 
     /// <summary>Gets the program's name, as it tells the server.</summary>
     public string? ApplicationName { get; init; }
@@ -186,6 +186,21 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
         return ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out ulong n) ? n : null;
     }
 
+    /// <summary>
+    /// The channel binding of a connection whose mechanism binds one if
+    /// <paramref name="binds"/>, over TLS if <paramref name="overTls"/>, as
+    /// turborel-client's <c>Settings::binding_for</c> gives it (RULES.md
+    /// D28): the one the settings name; else <c>require</c> where a
+    /// mechanism that binds runs over TLS whose certificate the mode
+    /// verifies, so a server in the middle that offers SCRAM unbound is
+    /// refused; else <c>prefer</c>.
+    /// </summary>
+    /// <param name="binds">Whether the mechanism binds a channel, as SCRAM does.</param>
+    /// <param name="overTls">Whether the connection is over TLS.</param>
+    /// <returns>The binding.</returns>
+    public ChannelBinding BindingFor(bool binds, bool overTls) =>
+        ChannelBinding ?? (binds && overTls && SettingWords.Verifies(TlsMode) ? Authentication.ChannelBinding.Require : Authentication.ChannelBinding.Prefer);
+
     // The settings options give, laid already, the defaults for the rest.
     private static ConnectionSettings Of(ConnectionOptions options)
     {
@@ -195,8 +210,8 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
             Hosts = ServerHost.Parse(options.Get(ConnectionOptions.Host) ?? ServerHost.DefaultName, options.Get(ConnectionOptions.Port) ?? string.Empty),
             User = user,
             Password = options.Get(ConnectionOptions.Password),
-            TlsMode = Read(options, ConnectionOptions.TlsMode, SettingWords.Tls, TlsMode.Prefer),
-            ChannelBinding = Read(options, ConnectionOptions.ChannelBinding, SettingWords.Binding, ChannelBinding.Prefer),
+            TlsMode = Read(options, ConnectionOptions.TlsMode, SettingWords.Tls, TlsMode.VerifyFull),
+            ChannelBinding = options.Get(ConnectionOptions.ChannelBinding) is { } binding ? SettingWords.Binding(ConnectionOptions.ChannelBinding, binding) : null,
             ApplicationName = options.Get(ConnectionOptions.ApplicationName),
             ConnectTimeout = Read(options, ConnectionOptions.ConnectTimeout, Seconds, Timeouts.ConnectWithin),
             Passfile = options.Get(ConnectionOptions.Passfile) ?? AtHome(DefaultPassfile),

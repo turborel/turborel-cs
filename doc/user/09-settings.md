@@ -49,13 +49,21 @@ read from SERVER_READ_ONLY, which the server tells every session.
 `tls_mode` says how a connection over TCP uses TLS: `disable`; `prefer`,
 TLS if the server takes it, else plain TCP; `require`; `verify-ca`, the
 server's certificate issued by an authority trusted; `verify-full`, and
-of `server_name`, else the host's name. A Unix socket or named pipe uses
-none. TLS is TLS 1.3 alone unless `tls_least_version=1.2`. On macOS
+of `server_name`, else the host's name, the default. A Unix socket or
+named pipe uses none whatever the mode, and settings of such alone trust
+no authority. So by default a connection refuses a server whose
+certificate does not verify for its name, and one that offers no TLS;
+each refusal says why and what to do, trust the authority by
+`tls_roots`, or TURBOREL_TLS_ROOTS, or name a weaker mode knowingly. A
+test, or a server on a network its operator trusts, names `disable`,
+`prefer` or `require`. TLS is TLS 1.3 alone unless `tls_least_version=1.2`. On macOS
 .NET's TLS speaks TLS 1.3 when the program turns on the AppContext
 switch `System.Net.Security.UseNetworkFramework`, and TLS 1.2 at most
 otherwise. `prefer` connects over plain TCP, unencrypted, whenever its
 TLS fails; `require`, `verify-ca` and `verify-full` never do. `channel_binding=require` refuses settings whose connection SCRAM
-cannot bind, SQLSTATE 28000. One key cache keeps the SCRAM keys of every
+cannot bind, SQLSTATE 28000. Named by none, it is `require` for SCRAM
+over TLS that `verify-ca` or `verify-full` verifies, so a server in the
+middle that offers SCRAM unbound is refused, and `prefer` elsewhere. One key cache keeps the SCRAM keys of every
 connection the same settings make.
 
 ```csharp

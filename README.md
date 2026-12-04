@@ -71,12 +71,14 @@ dotnet add package Turborel.Data --version 0.0.0 --source /path/to/turborel-cs/a
 ## A first query
 
 The standard API is ADO.NET. This program runs against a server on port
-17435 of its own machine, which trusts a local user:
+17435 of its own machine, which trusts a local user. The connection takes
+TLS and verifies the server's certificate, signed by the authority of
+`ca.pem`, as `turboreld --dir db tls init` makes `db/tls/ca.pem`:
 
 ```csharp
 using Turborel.Data;
 
-await using TurborelDataSource dataSource = TurborelDataSource.Create("host=localhost:17435;user=ann");
+await using TurborelDataSource dataSource = TurborelDataSource.Create("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await using TurborelConnection connection = await dataSource.OpenConnectionAsync();
 
 await using (TurborelCommand create = connection.CreateCommand())

@@ -74,6 +74,11 @@ internal static class SettingWords
     /// <returns>The mode.</returns>
     internal static TlsMode Tls(string key, string text) => Word(key, text, TlsModes);
 
+    /// <summary>The word a setting writes <paramref name="mode"/> as, as <c>verify-full</c>.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>Its word.</returns>
+    internal static string Of(TlsMode mode) => TlsModes.First(t => t.Value == mode).Word;
+
     /// <summary>Reads a channel binding.</summary>
     /// <param name="key">The setting's name.</param>
     /// <param name="text">Its value.</param>

@@ -133,9 +133,10 @@ public sealed class TlsHandshakeTests : IDisposable
         }
     }
 
-    /// <summary>A server of another name, or whose certificate no authority trusted issued, is refused, saying why.</summary>
+    /// <summary>A server of another name, or whose certificate no authority trusted issued, is refused, saying why and what to do.</summary>
     [Fact]
     [Verifies("[CLIENT Connecting]")]
+    [Verifies("[CLIENT TLS by mode]")]
     public async Task UntrustedServerIsRefused()
     {
         var otherName = new TlsOptions { LeastVersion = Least, RootsFile = _certificates.AuthorityFile, ServerName = "elsewhere" };
@@ -148,6 +149,7 @@ public sealed class TlsHandshakeTests : IDisposable
                 TurborelException failure = await Assert.ThrowsAsync<TurborelException>(
                     () => new TlsTarget("localhost", port, options).OpenAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
                 Assert.Contains(why, failure.Message, StringComparison.Ordinal);
+                Assert.Contains("trust the authority that signed it by tls_roots", failure.Message, StringComparison.Ordinal);
                 Assert.Equal(Wire.FailedState, failure.SqlState);
             });
         }

@@ -100,7 +100,7 @@ takes the values of the `Input` and `InputOutput` ones and sets the
 ```csharp
 using Turborel.Data;
 
-await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann");
+await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await using TurborelConnection connection = await source.OpenConnectionAsync();
 await using TurborelCommand pay = connection.CreateCommand();
 pay.CommandText = "CALL PAY(?, ?)";

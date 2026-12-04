@@ -41,7 +41,7 @@ public sealed record ConnectionSettings
     public required string User { get; init; }
     public string? Password { get; init; }
     public TlsMode TlsMode { get; init; }
-    public ChannelBinding ChannelBinding { get; init; }
+    public ChannelBinding? ChannelBinding { get; init; }
     public string? ApplicationName { get; init; }
     public TimeSpan? ConnectTimeout { get; init; }
     public string? Passfile { get; init; }
@@ -57,6 +57,7 @@ public sealed record ConnectionSettings
     public static ConnectionSettings Resolve(ConnectionOptions explicitOptions);
     public static ConnectionSettings ResolveIn(ConnectionOptions explicitOptions, Func<string, string?> variable);
     public static ConnectionSettings FromUri(string uri);
+    public ChannelBinding BindingFor(bool binds, bool overTls);
     public static ConnectionOptions Service(string file, string name);
     public string? PasswordFor(ServerHost host);
     public Task<NativeConnection> ConnectAsync(CancellationToken cancellationToken = default);
@@ -135,7 +136,7 @@ permissions, so its owner answers for keeping it private.
 `ConnectAsync` tries each host in turn, or in a random order for each
 connection with `LoadBalance.Random`, and each address a name resolves
 to, each step within the connect timeout. A server is proved to by
-SCRAM-SHA-256 of a password, binding as `ChannelBinding` says, with the
+SCRAM-SHA-256 of a password, binding as `BindingFor` says, with the
 settings' `KeyCache`, shared by every connection they make; else by the
 certificate named, or held in `TlsCredentials` in place of the files,
 else by trust. A secret mechanism over plain TCP is
@@ -150,11 +151,16 @@ names each address and why.
 
 `TlsMode` says how TCP uses TLS: `Prefer` and `Require` take any
 certificate, `VerifyCa` one issued by an authority trusted, `VerifyFull`
-one also of `ServerName`, else the host's name. `Prefer` connects again
-over plain TCP to a server whose handshake fails. The verify modes need
-an authority trusted, a certificate its key, checked before any
-connection. A Unix socket or named pipe uses no TLS.
-`ChannelBinding.Require` refuses a connection SCRAM over TLS cannot bind.
+one also of `ServerName`, else the host's name, the default (RULES.md
+D28). `Prefer` connects again over plain TCP to a server whose handshake
+fails. The verify modes need an authority trusted, a certificate its
+key, checked before any connection. A Unix socket or named pipe uses no
+TLS, and settings of such alone trust no authority. A refusal of the
+default says why and what to do: trust the authority by `tls_roots`, or
+TURBOREL_TLS_ROOTS, or name a weaker mode knowingly. `ChannelBinding`,
+null unless the settings name it, leaves the binding to `BindingFor`:
+`Require` for SCRAM over TLS `VerifyCa` or `VerifyFull` verifies, else
+`Prefer`. `Require` refuses a connection SCRAM over TLS cannot bind.
 
 `ServerRole.OfAsync` gives the role a connection's session sees: as
 SERVER_READ_ONLY last told it, else from INFORMATION_SCHEMA.REPLICAS,
@@ -167,7 +173,7 @@ no such table, takes changes.
 |---|---|---|
 | 08001 | -919 | A setting that cannot be read; a service file unread, malformed or without the section; no user; no server kept, naming each and why; a server not of the role asked |
 | 28000 | -919 | A secret mechanism over plain TCP; a channel binding required that cannot be; no server kept, the last refusing the user |
-| 08006 | -919 | The verify modes with no authority trusted; a certificate with no key; a name that resolves to nothing; a server that cannot be reached |
+| 08006 | -919 | The verify modes, the default among them, with no authority trusted; a server whose certificate does not verify, or that offers no TLS; a certificate with no key; a name that resolves to nothing; a server that cannot be reached |
 
 ## EXAMPLES
 

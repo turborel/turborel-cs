@@ -88,6 +88,7 @@ DbProviderFactory factory = DbProviderFactories.GetFactory("Turborel.Data");
 DbConnectionStringBuilder builder = factory.CreateConnectionStringBuilder()!;
 builder["host"] = "localhost:17435";
 builder["user"] = "ann";
+builder["tls_roots"] = "ca.pem";
 builder["pool_max"] = 4;
 Console.WriteLine(builder.ConnectionString);
 
@@ -118,7 +119,7 @@ catch (DbException e)
 ```
 
 ```
-host=localhost:17435;user=ann;pool_max=4
+host=localhost:17435;user=ann;tls_roots=ca.pem;pool_max=4
 TurborelConnection: 6 members
 SQLSTATE 08001: [DESIGN] colour is no connection setting
 SQLSTATE TB910: [DESIGN] a turborel server serves one database

@@ -67,7 +67,7 @@ pool, as ADO.NET's pooled providers do (RULES.md D19).
 ```csharp
 using Turborel.Data;
 
-await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann");
+await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann;tls_roots=ca.pem");
 await using TurborelConnection connection = await source.OpenConnectionAsync();
 Console.WriteLine($"connected to {connection.ServerVersion}");
 

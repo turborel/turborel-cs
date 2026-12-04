@@ -99,7 +99,7 @@ public sealed class ConnectionOptions
     public static IReadOnlyList<(string Variable, string Key)> Environment { get; } =
     [
         ("TURBOREL_HOST", Host), ("TURBOREL_PORT", Port), ("TURBOREL_USER", User), ("TURBOREL_PASSWORD", Password),
-        ("TURBOREL_TLS_MODE", TlsMode), ("TURBOREL_APPLICATION_NAME", ApplicationName), ("TURBOREL_CONNECT_TIMEOUT", ConnectTimeout),
+        ("TURBOREL_TLS_MODE", TlsMode), ("TURBOREL_TLS_ROOTS", TlsRoots), ("TURBOREL_APPLICATION_NAME", ApplicationName), ("TURBOREL_CONNECT_TIMEOUT", ConnectTimeout),
         ("TURBOREL_SERVICE", Service), ("TURBOREL_SERVICE_FILE", ServiceFile), ("TURBOREL_PASSFILE", Passfile),
         ("TURBOREL_DATABASE", Database), ("TURBOREL_ROLE", Role),
     ];

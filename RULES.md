@@ -70,6 +70,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D25 | A connection closed with a transaction open rolls it back, then ends its session |
 | D26 | TLS 1.3 alone unless 1.2 is named; the key exchange groups checked and kept, the platform's offered |
 | D27 | The server's last reply read, then the stream to its end, before the connection is taken as gone |
+| D28 | TLS verify-full by default, a channel binding required over TLS it verifies, each refusal saying what to do |
 
 ---
 
@@ -510,6 +511,10 @@ Where the driver departs from turborel-client, the reference it follows
 - An Error that fails the connection is followed by a read of the
   stream to its end, then its close, where turborel-client keeps the
   stream until the connection is dropped (D27).
+- A handshake whose server offers no TLS is told by the first byte the
+  server sent, none or one that begins no TLS record, where
+  turborel-client reads rustls's error: .NET's exceptions of it differ
+  from platform to platform (D28).
 
 ### This driver's own
 
@@ -707,7 +712,7 @@ it.
 Turborel keeps sample frames of every request and reply beside The Native
 Protocol, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/Turborel.Data.Tests/Fixtures/05-protocol-frames.tsv`,
-taken at the commit CONFORMANCE.md pins its headings at, 3bcad7bf, rather
+taken at the commit CONFORMANCE.md pins its headings at, adc4b861, rather
 than Turborel's own, so a run is the same wherever it is made and needs
 no checkout of Turborel. Every server frame of it is decoded, every client
 frame the driver sends encoded byte for byte, and each compressed one
@@ -850,6 +855,25 @@ most the read timeout, else 60 seconds, and a reset or a wait that runs
 out ends it too, the reply already read. Over a named pipe the server
 closes at once after its last reply. The tests' fake servers end each
 connection in the same four steps.
+
+
+#### D28. TLS verify-full by default, a channel binding required over TLS it verifies, each refusal saying what to do
+
+As turborel-client's settings (D3210 to D3214), `tls_mode` is
+`verify-full` unless the settings name a weaker mode, so by default a
+connection over TCP takes TLS whose certificate an authority trusted
+signed for the server's name. A Unix socket or a named pipe takes no
+TLS whatever the mode, and settings of such hosts alone trust no
+authority. TURBOREL_TLS_ROOTS gives `tls_roots`. `channel_binding`,
+named by none, is `ConnectionSettings.BindingFor`'s: `require` for
+SCRAM over TLS that `verify-ca` or `verify-full` verifies, so a server
+in the middle that offers SCRAM unbound is refused, and `prefer`
+elsewhere. Each refusal the default meets says why and what to do, in
+turborel-client's words: no authority trusted, a certificate that does
+not verify, a server that offers no TLS, and a binding required that
+the connection cannot make. A test, or a server on a network its
+operator trusts, names `disable`, `prefer` or `require`, and the live
+tests name `tls_roots`, the run's authority, or such a mode.
 
 ---
 

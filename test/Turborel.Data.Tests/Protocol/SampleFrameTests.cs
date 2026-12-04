@@ -1,4 +1,4 @@
-// Every sample frame of The Native Protocol at 3bcad7bf (RULES.md D21):
+// Every sample frame of The Native Protocol at adc4b861 (RULES.md D21):
 // the file read as its page lays it out; each client frame the driver
 // sends encoded byte for byte; each server frame decoded to what its
 // meaning says, its capabilities granted; each compressed one inflated to
