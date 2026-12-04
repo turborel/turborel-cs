@@ -194,12 +194,12 @@ public sealed class ConnectLiveTests(LiveServer server)
     public async Task StreamTheProgramOpenedIsBound(SslProtocols protocol)
     {
         server.Require();
-        Assert.SkipWhen(protocol == SslProtocols.Tls13 && OperatingSystem.IsMacOS(), ".NET's TLS on macOS speaks TLS 1.2 at most; Linux's run shows TLS 1.3");
+        Assert.SkipWhen(protocol == SslProtocols.Tls13 && !TlsHandshake.HasTls13, "this platform's TLS speaks TLS 1.2 at most; Linux's run shows TLS 1.3");
         using var tcp = new TcpClient();
         await tcp.ConnectAsync("127.0.0.1", LiveServer.Port, TestContext.Current.CancellationToken);
         await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => IssuedByTheAuthority(certificate));
         var options = new SslClientAuthenticationOptions { TargetHost = "localhost", EnabledSslProtocols = protocol };
-        if (protocol == SslProtocols.Tls12 && !OperatingSystem.IsMacOS())
+        if (protocol == SslProtocols.Tls12 && TlsHandshake.HasTls13)
         {
             _ = await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() => tls.AuthenticateAsClientAsync(options, TestContext.Current.CancellationToken));
             return;

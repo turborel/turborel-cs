@@ -49,7 +49,7 @@ internal static class TlsHandshake
             _ = Tls.KeyExchange.Checked(options.KeyExchange);
             if (options.LeastVersion == TlsVersion.Tls13 && !HasTls13)
             {
-                throw ConnectionFailure.Of("[DESIGN] this platform's TLS has no TLS 1.3: set tls_least_version to 1.2, for a server that takes it");
+                throw ConnectionFailure.Of($"[DESIGN] this platform's TLS has no TLS 1.3: turn on {NetworkFramework}, or set tls_least_version to 1.2, for a server that takes it");
             }
 
             (trust, presented) = (Trust.Of(options), ClientCertificate.Of(options));
@@ -87,9 +87,18 @@ internal static class TlsHandshake
         return (tls, new TlsChannel(tls.RemoteCertificate is { } remote ? remote.GetRawCertData() : null));
     }
 
-    // Whether the platform's TLS speaks TLS 1.3: .NET's on Apple's systems
-    // speaks TLS 1.2 at most (RULES.md D26).
-    private static bool HasTls13 => !(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst());
+    /// <summary>The AppContext switch by which .NET's TLS on Apple's systems runs on Network.framework, which speaks TLS 1.3.</summary>
+    internal const string NetworkFramework = "System.Net.Security.UseNetworkFramework";
+
+    /// <summary>
+    /// Gets a value indicating whether the platform's TLS speaks TLS 1.3:
+    /// .NET's on Apple's systems speaks TLS 1.2 at most unless the program
+    /// turns on <see cref="NetworkFramework"/>, a switch of the whole
+    /// process the driver leaves to it (RULES.md D26).
+    /// </summary>
+    internal static bool HasTls13 =>
+        !(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst())
+        || (AppContext.TryGetSwitch(NetworkFramework, out bool on) && on);
 
     // The versions of TLS taken: TLS 1.3 alone, or TLS 1.2 too.
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

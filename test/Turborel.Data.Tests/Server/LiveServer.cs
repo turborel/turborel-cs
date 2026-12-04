@@ -6,8 +6,8 @@
 // in by password or certificate, SCRAM's
 // verifiers of few iterations, TRUST_LOCAL, a Unix socket or named pipe,
 // and TLS of the tests' own certificates, TLS 1.3 alone as the server's
-// default, but on macOS, whose .NET speaks TLS 1.2 at most, where it takes
-// TLS 1.2 too, so a local run works. Without the variable the live tests are
+// default, but where the platform's TLS has no TLS 1.3 it takes TLS 1.2
+// too, so a run there works. Without the variable the live tests are
 // skipped, so the unit tests stay deterministic (R-TEST-5). CI sets it on
 // Linux, from the nightly image.
 
@@ -127,7 +127,7 @@ public sealed class LiveServer : IAsyncLifetime
             $"ALTER USER {Owner} SIGN IN BY PASSWORD OR CERTIFICATE",
             // Set here, not by --set, which reads 1.2 as a number where the
             // setting takes the choice '1.2'.
-            .. (OperatingSystem.IsMacOS() ? new[] { "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'" } : []),
+            .. (Data.Tls.TlsHandshake.HasTls13 ? [] : new[] { "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'" }),
         ];
         foreach (string sql in statements)
         {

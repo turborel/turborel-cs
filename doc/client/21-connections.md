@@ -199,12 +199,13 @@ itself, and of `ServerName`, or else of the host's name.
 `LeastVersion` is TLS 1.3 alone by default, as the server takes by
 default, and `Tls12` takes TLS 1.2 too, for a server that has no TLS
 1.3. .NET's TLS speaks TLS 1.3 on Linux and on Windows 11 and Windows
-Server 2022 or later, and TLS 1.2 at most on macOS, where a connection
-asking TLS 1.3 alone fails before its handshake, SQLSTATE 08006, saying
-to name `Tls12`. Under the setting `tls_mode=prefer` such a connection
-on macOS then connects over plain TCP, unencrypted, as after any
-handshake that fails; name `tls_least_version=1.2`, or a mode that
-requires TLS, for an encrypted one. `KeyExchange` names the key exchange groups, of
+Server 2022 or later, and on macOS where the program turns on the
+AppContext switch `System.Net.Security.UseNetworkFramework`, as in its
+project's `<RuntimeHostConfigurationOption>`; without it macOS's speaks
+TLS 1.2 at most, and a connection asking TLS 1.3 alone fails before its
+handshake, SQLSTATE 08006, saying so. Under `tls_mode=prefer` a
+connection whose TLS fails, there or anywhere, connects over plain TCP,
+unencrypted; a mode that requires TLS never does. `KeyExchange` names the key exchange groups, of
 `KeyExchange.Names`, checked before any connection, a list of none, of
 an unknown name or of a group twice refused with 08001; .NET's TLS takes
 no list of groups for a connection, so the platform's TLS offers its own

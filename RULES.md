@@ -808,11 +808,16 @@ offers TLS 1.3 alone unless `tls_least_version` is `1.2` (D2758). A
 connection over TLS here takes TLS 1.3 alone too, `TlsOptions.LeastVersion`
 `Tls13`, and TLS 1.2 as well where the setting, or the option, says
 `1.2`. A version other than `1.2` or `1.3` is refused before any
-connection, SQLSTATE 08001. .NET's TLS on Apple's systems speaks TLS 1.2
-at most, so there a connection asking TLS 1.3 alone fails before its
-handshake, SQLSTATE 08006, saying to name `1.2`, for a server that takes
-it; `prefer` then connects without TLS, as after any handshake that
-fails. CI checks TLS 1.3 is negotiated on Linux and Windows.
+connection, SQLSTATE 08001. .NET's TLS on Apple's systems speaks TLS 1.3
+only on Network.framework, which the program turns on by the AppContext
+switch `System.Net.Security.UseNetworkFramework`, a switch of the whole
+process that a library leaves to its program; the driver honours it.
+Without it a connection there asking TLS 1.3 alone fails before its
+handshake, SQLSTATE 08006, saying to turn it on or name `1.2`; `prefer`
+then connects without TLS, unencrypted, as after any handshake that
+fails, on every platform. CI checks TLS 1.3 is negotiated on Linux and
+Windows, and the live tests ran over it on macOS with the switch on,
+which the test project sets.
 
 `tls_key_exchange` names the groups, by commas, in order, in any case,
 `X25519MLKEM768,X25519,SECP256R1,SECP384R1` by default; a list of no

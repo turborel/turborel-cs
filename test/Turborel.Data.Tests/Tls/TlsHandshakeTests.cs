@@ -23,6 +23,10 @@ public sealed class TlsHandshakeTests : IDisposable
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("turborel-cs-tls-");
     private readonly TestCertificates _certificates;
 
+    // The least version these tests ask: their own server's TLS on macOS
+    // speaks TLS 1.2 at most, Network.framework being the client's alone.
+    private static TlsVersion Least { get; } = OperatingSystem.IsMacOS() ? TlsVersion.Tls12 : TlsVersion.Tls13;
+
     /// <summary>Initializes a new instance of the <see cref="TlsHandshakeTests"/> class, its certificates made.</summary>
     public TlsHandshakeTests()
     {
@@ -39,7 +43,7 @@ public sealed class TlsHandshakeTests : IDisposable
     {
         var options = new TlsOptions
         {
-            LeastVersion = TlsVersions.Least,
+            LeastVersion = Least,
             RootsFile = _certificates.AuthorityFile,
             CertificateFile = _certificates.ClientFile,
             KeyFile = _certificates.ClientKeyFile,
@@ -57,8 +61,10 @@ public sealed class TlsHandshakeTests : IDisposable
 
     /// <summary>
     /// TLS 1.3 alone is asked by default, and negotiated, as CI checks on
-    /// Linux and Windows; on Apple's systems, whose .NET has no TLS 1.3, it
-    /// fails before its handshake, saying to name 1.2. A server of TLS 1.2
+    /// Linux and Windows, and the live tests on macOS on Network.framework,
+    /// which is the client's alone, so the test's own server speaks TLS 1.2
+    /// there; on macOS without it, whose .NET then has no TLS 1.3, it fails
+    /// before its handshake, saying to turn it on or name 1.2. A server of TLS 1.2
     /// alone refuses it, and is taken with TLS 1.2 named.
     /// </summary>
     /// <returns>The task.</returns>
@@ -72,17 +78,26 @@ public sealed class TlsHandshakeTests : IDisposable
     public async Task TlsOneThreeAloneUnlessTwoIsNamed()
     {
         var trusted = new TlsOptions { RootsFile = _certificates.AuthorityFile };
-        if (OperatingSystem.IsMacOS())
-        {
-            await Serve(_ => Task.CompletedTask, async port =>
-                Assert.Contains("set tls_least_version to 1.2", Wire.Fails(() => new TlsTarget("localhost", port, trusted).OpenAsync(null, default).GetAwaiter().GetResult()).Message, StringComparison.Ordinal));
-        }
-        else
+        if (!OperatingSystem.IsMacOS())
         {
             System.Security.Authentication.SslProtocols negotiated = default;
             await Serve(async tls => negotiated = tls.SslProtocol, async port => await (await new TlsTarget("localhost", port, trusted).OpenAsync(TimeSpan.FromSeconds(10), default)).Stream.DisposeAsync());
             Assert.Equal(System.Security.Authentication.SslProtocols.Tls13, negotiated);
             await Serve(_ => Task.CompletedTask, async port => _ = Wire.Fails(() => new TlsTarget("localhost", port, trusted).OpenAsync(TimeSpan.FromSeconds(10), default).GetAwaiter().GetResult()), System.Security.Authentication.SslProtocols.Tls12);
+        }
+        else
+        {
+            // Without Network.framework, macOS's .NET has no TLS 1.3.
+            AppContext.SetSwitch(TlsHandshake.NetworkFramework, false);
+            try
+            {
+                await Serve(_ => Task.CompletedTask, async port =>
+                    Assert.Contains("set tls_least_version to 1.2", Wire.Fails(() => new TlsTarget("localhost", port, trusted).OpenAsync(null, default).GetAwaiter().GetResult()).Message, StringComparison.Ordinal));
+            }
+            finally
+            {
+                AppContext.SetSwitch(TlsHandshake.NetworkFramework, true);
+            }
         }
 
         TlsOptions twelve = trusted with { LeastVersion = TlsVersion.Tls12 };
@@ -107,7 +122,7 @@ public sealed class TlsHandshakeTests : IDisposable
         string chain = await File.ReadAllTextAsync(_certificates.ClientFile, TestContext.Current.CancellationToken);
         string serverKey = await File.ReadAllTextAsync(_certificates.ServerKeyFile, TestContext.Current.CancellationToken);
         var credentials = TlsCredentials.FromPem(chain, await File.ReadAllTextAsync(_certificates.ClientKeyFile, TestContext.Current.CancellationToken));
-        var options = new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = _certificates.AuthorityFile, Credentials = credentials };
+        var options = new TlsOptions { LeastVersion = Least, RootsFile = _certificates.AuthorityFile, Credentials = credentials };
         X509Certificate? presented = null;
         await Serve(async tls => presented = tls.RemoteCertificate, async port => await (await new TlsTarget("localhost", port, options).OpenAsync(TimeSpan.FromSeconds(10), default)).Stream.DisposeAsync());
         Assert.Equal("CN=ANN", presented?.Subject);
@@ -138,8 +153,8 @@ public sealed class TlsHandshakeTests : IDisposable
     [Verifies("[CLIENT Connecting]")]
     public async Task UntrustedServerIsRefused()
     {
-        var otherName = new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = _certificates.AuthorityFile, ServerName = "elsewhere" };
-        var otherAuthority = new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = _certificates.ClientFile };
+        var otherName = new TlsOptions { LeastVersion = Least, RootsFile = _certificates.AuthorityFile, ServerName = "elsewhere" };
+        var otherAuthority = new TlsOptions { LeastVersion = Least, RootsFile = _certificates.ClientFile };
 
         foreach ((TlsOptions options, string why) in new[] { (otherName, "not of the name checked"), (otherAuthority, "not issued by an authority trusted") })
         {
@@ -159,7 +174,7 @@ public sealed class TlsHandshakeTests : IDisposable
     [Verifies("[CLIENT Connecting]")]
     public async Task CertificateNeedsItsKey()
     {
-        var keyless = new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = _certificates.AuthorityFile, CertificateFile = _certificates.ClientFile };
+        var keyless = new TlsOptions { LeastVersion = Least, RootsFile = _certificates.AuthorityFile, CertificateFile = _certificates.ClientFile };
 
         await Serve(_ => Task.CompletedTask, async port =>
         {
@@ -173,7 +188,7 @@ public sealed class TlsHandshakeTests : IDisposable
     [Verifies("[CLIENT Connecting]")]
     public async Task VerifyingNothingTakesAnyCertificate()
     {
-        var unverified = new TlsOptions { LeastVersion = TlsVersions.Least, VerifyAuthority = false };
+        var unverified = new TlsOptions { LeastVersion = Least, VerifyAuthority = false };
 
         await Serve(_ => Task.CompletedTask, async port =>
         {
@@ -192,7 +207,7 @@ public sealed class TlsHandshakeTests : IDisposable
     [Verifies("[CLIENT Connecting]")]
     public async Task PlatformAuthoritiesAreTheVariablesFiles()
     {
-        var platform = new TlsOptions { LeastVersion = TlsVersions.Least, SystemRoots = true };
+        var platform = new TlsOptions { LeastVersion = Least, SystemRoots = true };
         string? file = Environment.GetEnvironmentVariable(TlsHandshake.CertFileVariable);
         string? directory = Environment.GetEnvironmentVariable(TlsHandshake.CertDirVariable);
         try

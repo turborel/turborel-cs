@@ -22,4 +22,10 @@
     <ProjectReference Include="../../src/Turborel.Data/Turborel.Data.csproj" />
   </ItemGroup>
 
+  <!-- .NET's TLS on Apple's systems speaks TLS 1.3 on Network.framework
+       alone (RULES.md D26); elsewhere the switch is ignored. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Net.Security.UseNetworkFramework" Value="true" />
+  </ItemGroup>
+
 </Project>

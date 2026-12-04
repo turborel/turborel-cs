@@ -111,9 +111,10 @@ key exchange groups by commas, in order, in any case,
 `X25519MLKEM768,X25519,SECP256R1,SECP384R1` by default, which are
 checked and kept while the platform's TLS offers its own (RULES.md
 D26); another version, or a list of no group, of an unknown name or of a
-group twice, is refused. On macOS, whose .NET has no TLS 1.3, a
-connection of `1.3` fails its TLS, so under `prefer` it connects over
-plain TCP, unencrypted; there name `1.2`, or a mode that requires TLS.
+group twice, is refused. On macOS, .NET's TLS speaks TLS 1.3 only with
+the AppContext switch `System.Net.Security.UseNetworkFramework` on;
+without it a connection of `1.3` fails its TLS, and under `prefer`
+connects over plain TCP, unencrypted, as any whose TLS fails.
 
 ### Files
 
