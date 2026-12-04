@@ -63,9 +63,8 @@ public sealed class TlsHandshakeTests : IDisposable
     /// TLS 1.3 alone is asked by default, and negotiated, as CI checks on
     /// Linux and Windows, and the live tests on macOS on Network.framework,
     /// which is the client's alone, so the test's own server speaks TLS 1.2
-    /// there; on macOS without it, whose .NET then has no TLS 1.3, it fails
-    /// before its handshake, saying to turn it on or name 1.2. A server of TLS 1.2
-    /// alone refuses it, and is taken with TLS 1.2 named.
+    /// there (<see cref="TlsSwitchTests"/> tests macOS without it). A
+    /// server of TLS 1.2 alone refuses it, and is taken with TLS 1.2 named.
     /// </summary>
     /// <returns>The task.</returns>
     [Fact]
@@ -84,20 +83,6 @@ public sealed class TlsHandshakeTests : IDisposable
             await Serve(async tls => negotiated = tls.SslProtocol, async port => await (await new TlsTarget("localhost", port, trusted).OpenAsync(TimeSpan.FromSeconds(10), default)).Stream.DisposeAsync());
             Assert.Equal(System.Security.Authentication.SslProtocols.Tls13, negotiated);
             await Serve(_ => Task.CompletedTask, async port => _ = Wire.Fails(() => new TlsTarget("localhost", port, trusted).OpenAsync(TimeSpan.FromSeconds(10), default).GetAwaiter().GetResult()), System.Security.Authentication.SslProtocols.Tls12);
-        }
-        else
-        {
-            // Without Network.framework, macOS's .NET has no TLS 1.3.
-            AppContext.SetSwitch(TlsHandshake.NetworkFramework, false);
-            try
-            {
-                await Serve(_ => Task.CompletedTask, async port =>
-                    Assert.Contains("set tls_least_version to 1.2", Wire.Fails(() => new TlsTarget("localhost", port, trusted).OpenAsync(null, default).GetAwaiter().GetResult()).Message, StringComparison.Ordinal));
-            }
-            finally
-            {
-                AppContext.SetSwitch(TlsHandshake.NetworkFramework, true);
-            }
         }
 
         TlsOptions twelve = trusted with { LeastVersion = TlsVersion.Tls12 };
