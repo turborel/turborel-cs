@@ -88,6 +88,15 @@ public sealed record TlsOptions
     string? RootsFile; bool SystemRoots; string? CertificateFile; string? KeyFile;
     string? ServerName; bool VerifyAuthority = true; bool VerifyName = true;
     TlsVersion LeastVersion = TlsVersion.Tls13; IReadOnlyList<string> KeyExchange = KeyExchange.Default;
+    TlsCredentials? Credentials;
+}
+public sealed class TlsCredentials
+{
+    public TlsCredentials(X509Certificate2 certificate, X509Certificate2Collection? chain = null);
+    public static TlsCredentials FromPem(string chain, string key);
+    public X509Certificate2 Certificate { get; }
+    public X509Certificate2Collection Chain { get; }
+    public void Replace(X509Certificate2 certificate, X509Certificate2Collection? chain = null);
 }
 public sealed record TlsChannel(ReadOnlyMemory<byte>? Certificate);
 
@@ -198,7 +207,14 @@ an unknown name or of a group twice refused with 08001; .NET's TLS takes
 no list of groups for a connection, so the platform's TLS offers its own
 (RULES.md D26).
 `CertificateFile` and `KeyFile` name the PEM files of a certificate
-chain and its key, which the client presents.
+chain and its key, which the client presents. `Credentials` presents a
+certificate and key held in memory instead, with no file written: a
+`TlsCredentials` of an `X509Certificate2` holding its key, with its
+chain, or of PEM text by `FromPem`. One with no key, a key not its own,
+or one expired is refused before any connection, SQLSTATE 08001.
+`Replace` puts another in place for each connection made after; those
+made go on with the one they presented. No setting names credentials,
+as each is text a program may show.
 
 ### What a connection asks for, and what it is told
 

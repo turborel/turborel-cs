@@ -1,6 +1,7 @@
-// The certificate a client presents over TLS, its chain and key from two
-// PEM files, by which the mechanism `certificate` proves its user
-// [CLIENT Connecting].
+// The certificate a client presents over TLS, its chain and key held in
+// memory, else from two PEM files, by which the mechanism `certificate`
+// proves its user [CLIENT Connecting] [CLIENT A certificate held in
+// memory].
 
 using System;
 using System.IO;
@@ -21,6 +22,14 @@ internal static class ClientCertificate
     /// <exception cref="TurborelException">A connection failure if the files cannot be read.</exception>
     internal static SslStreamCertificateContext? Of(TlsOptions options)
     {
+        if (options.Credentials is { } credentials)
+        {
+            (X509Certificate2 certificate, X509Certificate2Collection held) = credentials.Presented();
+            // Windows presents a key only from a certificate loaded with it, so it is loaded again.
+            X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
+            return SslStreamCertificateContext.Create(loaded, held, offline: true);
+        }
+
         if (options.CertificateFile is not { } chain)
         {
             return null;

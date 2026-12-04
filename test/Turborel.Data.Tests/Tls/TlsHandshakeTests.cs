@@ -92,6 +92,47 @@ public sealed class TlsHandshakeTests : IDisposable
         Assert.Equal("08001", Assert.Throws<TurborelException>(() => new TlsTarget("localhost", 1, trusted with { KeyExchange = ["X448"] }).OpenAsync(null, TestContext.Current.CancellationToken).GetAwaiter().GetResult()).SqlState);
     }
 
+    /// <summary>
+    /// A certificate and key held in memory are presented in place of the
+    /// files, read from PEM text; replaced, the next connection presents
+    /// the new one; one with no key, a key not its own, or one expired is
+    /// refused before any connection, 08001.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT A certificate held in memory]")]
+    [Verifies("[CLIENT Replacing credentials]")]
+    public async Task CredentialsHeldInMemoryArePresented()
+    {
+        string chain = await File.ReadAllTextAsync(_certificates.ClientFile, TestContext.Current.CancellationToken);
+        string serverKey = await File.ReadAllTextAsync(_certificates.ServerKeyFile, TestContext.Current.CancellationToken);
+        var credentials = TlsCredentials.FromPem(chain, await File.ReadAllTextAsync(_certificates.ClientKeyFile, TestContext.Current.CancellationToken));
+        var options = new TlsOptions { LeastVersion = TlsVersions.Least, RootsFile = _certificates.AuthorityFile, Credentials = credentials };
+        X509Certificate? presented = null;
+        await Serve(async tls => presented = tls.RemoteCertificate, async port => await (await new TlsTarget("localhost", port, options).OpenAsync(TimeSpan.FromSeconds(10), default)).Stream.DisposeAsync());
+        Assert.Equal("CN=ANN", presented?.Subject);
+
+        using var bobKey = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var bobRequest = new CertificateRequest("CN=BOB", bobKey, System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using X509Certificate2 bob = bobRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        credentials.Replace(bob);
+        Assert.Equal("CN=BOB", credentials.Certificate.Subject);
+        await Serve(async tls => presented = tls.RemoteCertificate, async port => await (await new TlsTarget("localhost", port, options).OpenAsync(TimeSpan.FromSeconds(10), default)).Stream.DisposeAsync());
+        Assert.Equal("CN=BOB", presented?.Subject);
+
+        using X509Certificate2 keyless = X509CertificateLoader.LoadCertificate(bob.RawData);
+        using X509Certificate2 expired = bobRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-3), DateTimeOffset.UtcNow.AddDays(-2));
+        foreach (Action refused in new Action[]
+        {
+            () => _ = new TlsCredentials(keyless),
+            () => credentials.Replace(expired),
+            () => TlsCredentials.FromPem(chain, serverKey),
+        })
+        {
+            Assert.Equal("08001", Assert.Throws<TurborelException>(refused).SqlState);
+        }
+    }
+
     /// <summary>A server of another name, or whose certificate no authority trusted issued, is refused, saying why.</summary>
     [Fact]
     [Verifies("[CLIENT Connecting]")]

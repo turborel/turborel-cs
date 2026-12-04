@@ -24,7 +24,8 @@ version 1, which it speaks itself, in C#, with no native code and no dependency 
 Its standard interface is ADO.NET, async first: `TurborelDataSource`, `TurborelConnection`, `TurborelCommand`, `TurborelDataReader` and `TurborelFactory`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
-(1.3 alone by default),
+(1.3 alone by default, a client certificate from files or held in
+memory),
 SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
 a CALL's IN, OUT and INOUT parameters, large objects, bulk copy (by
 column where the server grants it), import

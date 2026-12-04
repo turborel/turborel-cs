@@ -12,6 +12,7 @@ using Turborel.Data.Configuration;
 using Turborel.Data.Session;
 using Turborel.Data.Tests.Server;
 using Turborel.Data.Tests.Support;
+using Turborel.Data.Tls;
 using Xunit;
 
 namespace Turborel.Data.Tests.Live;
@@ -47,7 +48,7 @@ public sealed class SettingsLiveTests(LiveServer server)
     /// <summary>
     /// require takes any certificate; verify-ca checks the authority, not the
     /// name; verify-full checks both, against server_name else the host's;
-    /// a client certificate proves its user.
+    /// a client certificate proves its user, from files or held in memory.
     /// </summary>
     [Fact]
     [Verifies("[CLIENT TLS by mode]")]
@@ -66,6 +67,12 @@ public sealed class SettingsLiveTests(LiveServer server)
         string key = Uri.EscapeDataString(server.Certificates.ClientKeyFile);
         await using NativeConnection certified = await Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}&tls_certificate={certificate}&tls_key={key}{TlsVersions.Setting}").ConnectAsync(TestContext.Current.CancellationToken);
         Assert.Equal(LiveServer.Owner, certified.Authorization);
+        var held = TlsCredentials.FromPem(
+            await File.ReadAllTextAsync(server.Certificates.ClientFile, TestContext.Current.CancellationToken),
+            await File.ReadAllTextAsync(server.Certificates.ClientKeyFile, TestContext.Current.CancellationToken));
+        ConnectionSettings inMemory = Settings($"turborel://ann@localhost:{Port}/?tls_mode=verify-full&tls_roots={roots}{TlsVersions.Setting}") with { TlsCredentials = held };
+        await using NativeConnection fromMemory = await inMemory.ConnectAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(LiveServer.Owner, fromMemory.Authorization);
     }
 
     /// <summary>

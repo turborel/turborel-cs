@@ -21,6 +21,9 @@ public sealed record TlsOptions
     /// </summary>
     public bool SystemRoots { get; init; }
 
+    /// <summary>Gets the client's certificate and key held in memory, presented in place of <see cref="CertificateFile"/> and <see cref="KeyFile"/>, if any.</summary>
+    public TlsCredentials? Credentials { get; init; }
+
     /// <summary>Gets the PEM file of the client's certificate chain, presented to the server, if any.</summary>
     public string? CertificateFile { get; init; }
 

@@ -23,7 +23,7 @@ Nothing is open.
 
 ## M2 Connect
 
-- A client certificate held in memory: C-CONN-17.
+Nothing is open.
 
 ## M3 Statements
 

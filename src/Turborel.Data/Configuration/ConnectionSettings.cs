@@ -79,6 +79,9 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
     /// <summary>Gets the role the session sets as it signs in <i>(extension)</i>; null for the user's default role.</summary>
     public string? Role { get; init; }
 
+    /// <summary>Gets the client's certificate and key held in memory, presented in place of the files <see cref="TlsFiles"/> names, if any; no setting names them.</summary>
+    public TlsCredentials? TlsCredentials { get; init; }
+
     /// <summary>Gets the files TLS is made of.</summary>
     public TlsFiles Tls { get; init; } = new(null, false, null, null, null);
 

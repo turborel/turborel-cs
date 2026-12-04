@@ -124,7 +124,7 @@ internal static class Failover
             throw Protocol.ConnectionFailure.Of("[DESIGN] no certificate authority is trusted: name a file of them, or the platform's");
         }
 
-        if (files.Certificate is not null && files.Key is null)
+        if (settings.TlsCredentials is null && files.Certificate is not null && files.Key is null)
         {
             throw Protocol.ConnectionFailure.Of("[DESIGN] a client certificate is presented with its key, and none is named");
         }
@@ -137,6 +137,7 @@ internal static class Failover
             KeyFile = files.Key,
             VerifyAuthority = verifies,
             VerifyName = settings.TlsMode == TlsMode.VerifyFull,
+            Credentials = settings.TlsCredentials,
             LeastVersion = settings.TlsLeastVersion,
             KeyExchange = settings.TlsKeyExchange,
         };
@@ -244,7 +245,7 @@ internal static class Failover
     {
         Mechanism proof = settings.PasswordFor(host) is { } password
             ? new ScramMechanism(password) { Binding = settings.ChannelBinding, Cache = settings.KeyCache }
-            : settings.Tls.Certificate is not null ? new CertificateMechanism() : new TrustMechanism();
+            : settings.Tls.Certificate is not null || settings.TlsCredentials is not null ? new CertificateMechanism() : new TrustMechanism();
         if (settings.ChannelBinding == ChannelBinding.Require && !(proof is ScramMechanism && target is TlsTarget))
         {
             throw new TurborelException(-919, "28000", "[DESIGN] channel binding is required: SCRAM over TLS alone binds one");

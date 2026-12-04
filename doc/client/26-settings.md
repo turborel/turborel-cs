@@ -51,6 +51,7 @@ public sealed record ConnectionSettings
     public IReadOnlyList<string> TlsKeyExchange { get; init; }
     public string? Database { get; init; }
     public string? Role { get; init; }
+    public TlsCredentials? TlsCredentials { get; init; }
     public TlsFiles Tls { get; init; }
     public KeyCache KeyCache { get; init; }
     public static ConnectionSettings Resolve(ConnectionOptions explicitOptions);
@@ -133,7 +134,8 @@ connection with `LoadBalance.Random`, and each address a name resolves
 to, each step within the connect timeout. A server is proved to by
 SCRAM-SHA-256 of a password, binding as `ChannelBinding` says, with the
 settings' `KeyCache`, shared by every connection they make; else by the
-certificate named, else by trust. A secret mechanism over plain TCP is
+certificate named, or held in `TlsCredentials` in place of the files,
+else by trust. A secret mechanism over plain TCP is
 refused before anything is sent. `ApplicationName` is sent as the
 connection attribute `application`, and `Database` and `Role` in Hello.
 A database not served is refused, 08004, before the user is proved, and
