@@ -42,7 +42,13 @@ is a regular file, or a link to one.
 tried at each address it resolves to. A server that cannot be reached,
 refuses the user, or is not of the role `target` asks is passed for the
 next, but one refusing with 08T01, not to be retried, ends the
-connecting at once; with none kept, the failure names each and why. `read-write` keeps
+connecting at once; with none kept, the failure names each and why. A
+server whose database is being opened again in place, as a replica's
+node starts, is deposed or takes over, refuses a login with 08T02 until
+it is open. A round of the hosts that kept none, one refusing so, is
+made again after a wait, each wait twice the one before and at least as
+long as the round took, while the wait ends within the connect timeout
+from the first round; with `connect_timeout=0` no round is made again. `read-write` keeps
 a server alone or its group's primary, `read-only` a replica; the role is
 read from SERVER_READ_ONLY, which the server tells every session.
 

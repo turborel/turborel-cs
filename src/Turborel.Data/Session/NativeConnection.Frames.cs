@@ -354,12 +354,13 @@ public sealed partial class NativeConnection
 
     // After the server's last reply, what it still sends read and dropped
     // until the end of the stream, as the server ends every connection
-    // [PROTOCOL The end of a connection], within the time Terminate waits;
-    // then the stream closed. A reset or a wait that runs out ends it too:
-    // the server's reply is already read.
+    // [PROTOCOL The end of a connection], within the connect timeout while
+    // logging in, else the time Terminate waits; then the stream closed. A
+    // reset or a wait that runs out ends it too: the server's reply is
+    // already read.
     private async Task EndOfStreamAsync(CancellationToken cancellationToken)
     {
-        TimeSpan? within = _bounded ? ReadTimeout ?? Timeouts.TerminateWithin : null;
+        TimeSpan? within = _bounded ? Bound ?? Timeouts.TerminateWithin : null;
         try
         {
             await Waits.Within(

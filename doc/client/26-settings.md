@@ -146,8 +146,13 @@ A database not served is refused, 08004, before the user is proved, and
 a role not granted, 0P000, the connection closed. A server unreachable, refusing the
 user, or not of the role `Target` asks is passed for the next. A refusal
 not to be retried, SQLSTATE 08T01, ends the connecting at once, given as
-the server told it. With none kept, the failure is the one server's, or
-names each address and why.
+the server told it. A round of the hosts that kept none, one refusing
+with 08T02 as its database is opened again in place, is made again after
+a wait, each wait twice the one before and at least as long as the round
+took, a random order drawn again for each round, while the wait ends
+within the connect timeout from the first round; with no connect
+timeout no round is made again (RULES.md D29). With none kept, the
+failure is the one server's, or names each address and why.
 
 `TlsMode` says how TCP uses TLS: `Prefer` and `Require` take any
 certificate, `VerifyCa` one issued by an authority trusted, `VerifyFull`
@@ -173,6 +178,7 @@ no such table, takes changes.
 |---|---|---|
 | 08001 | -919 | A setting that cannot be read; a service file unread, malformed or without the section; no user; no server kept, naming each and why; a server not of the role asked |
 | 28000 | -919 | A secret mechanism over plain TCP; a channel binding required that cannot be; no server kept, the last refusing the user |
+| 08T02 | -919 | The one server tried refusing the login while its database is opened again in place, past the connect timeout's rounds, or at once with none |
 | 08006 | -919 | The verify modes, the default among them, with no authority trusted; a server whose certificate does not verify, or that offers no TLS; a certificate with no key; a name that resolves to nothing; a server that cannot be reached |
 
 ## EXAMPLES

@@ -54,6 +54,9 @@ public sealed class TurborelException : DbException
     /// <summary>The SQLSTATE of a connection refused and not to be retried, which ends connecting to several servers at once.</summary>
     internal const string NotRetried = "08T01";
 
+    /// <summary>The SQLSTATE of a login refused while the database is opened again in place, to be made again once it is open.</summary>
+    internal const string Reopening = "08T02";
+
     // The SQLSTATE of a login refused as the database was opened again.
     private const string ConnectAgain = "08004";
 
@@ -73,9 +76,10 @@ public sealed class TurborelException : DbException
     /// Gets a value indicating whether connecting again may succeed: of
     /// SQLSTATE 08004, a login the server refused as the database was opened
     /// again during it, which says to connect again, never that the
-    /// credentials are wrong.
+    /// credentials are wrong; or of 08T02, a login refused while the
+    /// database is opened again in place, which passes once it is open.
     /// </summary>
-    public override bool IsTransient => SqlState == ConnectAgain;
+    public override bool IsTransient => SqlState is ConnectAgain or Reopening;
 
     /// <summary>Gets the clause of a standard the failure cites, if the server cited one.</summary>
     public string? Rule { get; internal init; }

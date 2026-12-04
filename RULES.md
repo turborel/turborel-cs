@@ -71,6 +71,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D26 | TLS 1.3 alone unless 1.2 is named; the key exchange groups checked and kept, the platform's offered |
 | D27 | The server's last reply read, then the stream to its end, before the connection is taken as gone |
 | D28 | TLS verify-full by default, a channel binding required over TLS it verifies, each refusal saying what to do |
+| D29 | A round of the hosts made again while one refuses as its database is opened again, 08T02 |
 
 ---
 
@@ -712,7 +713,7 @@ it.
 Turborel keeps sample frames of every request and reply beside The Native
 Protocol, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/Turborel.Data.Tests/Fixtures/05-protocol-frames.tsv`,
-taken at the commit CONFORMANCE.md pins its headings at, adc4b861, rather
+taken at the commit CONFORMANCE.md pins its headings at, 41a79d2e, rather
 than Turborel's own, so a run is the same wherever it is made and needs
 no checkout of Turborel. Every server frame of it is decoded, every client
 frame the driver sends encoded byte for byte, and each compressed one
@@ -874,6 +875,24 @@ not verify, a server that offers no TLS, and a binding required that
 the connection cannot make. A test, or a server on a network its
 operator trusts, names `disable`, `prefer` or `require`, and the live
 tests name `tls_roots`, the run's authority, or such a mode.
+
+
+#### D29. A round of the hosts made again while one refuses as its database is opened again, 08T02
+
+A server whose database is opened again in place, as a replica's node
+starts, is deposed or takes over, refuses a login with SQLSTATE 08T02
+until it is open, then takes it. As turborel-client's failover/again.rs
+(D2918), connecting by settings makes its round of the hosts again when
+the round kept none and one of them refused so. Each wait is the longer
+of twice the one before and the time the round took, so the rounds cost
+the server no more than half the time, and the round is made again only
+while the wait ends within the connect timeout from the first round's
+start. With no connect timeout, `connect_timeout=0`, no round is made
+again, as there is no bound to keep. Each round draws its random order
+again under `load_balance=random`. 08T01 still ends the connecting at
+once. `IsTransient` is true of 08T02, as of 08004: connecting again
+succeeds once the database is open. The wait honours the program's
+cancellation.
 
 ---
 

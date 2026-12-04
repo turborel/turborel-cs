@@ -45,9 +45,10 @@ internal sealed class FakeServer : IAsyncDisposable
         {
             await _played.ConfigureAwait(false);
         }
-        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
         {
-            // The client went, as some scripts mean it to.
+            // The client went, as some scripts mean it to, or a script still
+            // accepting found the listener stopped.
         }
 
         _listener.Dispose();
@@ -71,7 +72,13 @@ internal sealed class FakeServer : IAsyncDisposable
     /// <param name="client">The connection.</param>
     /// <param name="stream">Its stream, over TLS its <see cref="SslStream"/>.</param>
     /// <returns>The task.</returns>
-    internal static async Task EndAsync(TcpClient client, Stream stream)
+    internal static Task EndAsync(TcpClient client, Stream stream) => EndAsync(client.Client, stream);
+
+    /// <summary>Ends a connection as <see cref="EndAsync(TcpClient, Stream)"/> does, by its socket.</summary>
+    /// <param name="socket">The connection's socket.</param>
+    /// <param name="stream">Its stream, over TLS its <see cref="SslStream"/>.</param>
+    /// <returns>The task.</returns>
+    internal static async Task EndAsync(Socket socket, Stream stream)
     {
         try
         {
@@ -80,7 +87,7 @@ internal sealed class FakeServer : IAsyncDisposable
                 await tls.ShutdownAsync().ConfigureAwait(false);
             }
 
-            client.Client.Shutdown(SocketShutdown.Send);
+            socket.Shutdown(SocketShutdown.Send);
             using var second = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(1));
             byte[] thrown = new byte[64 * 1024];
             int read = 0;
@@ -174,5 +181,9 @@ internal sealed class FakeServer : IAsyncDisposable
         /// <summary>Takes the server's next connection, as a cancel makes.</summary>
         /// <returns>The connection's client, to dispose, and its peer.</returns>
         internal Task<(TcpClient Client, Peer Peer)> AcceptAsync() => server.AcceptAsync();
+
+        /// <summary>Ends the connection as the server ends every one, after its last reply.</summary>
+        /// <returns>The task.</returns>
+        internal Task EndAsync() => FakeServer.EndAsync(((NetworkStream)Stream).Socket, Stream);
     }
 }

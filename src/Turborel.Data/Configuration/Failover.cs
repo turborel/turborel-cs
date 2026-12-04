@@ -3,11 +3,15 @@
 // host tried in the order given, or in an order chosen at random for each
 // connection, and each address a host's name resolves to in turn, every
 // step within the connect timeout. A server reached, logged in to and of
-// the role asked is kept; another is left and the next tried. No server
+// the role asked is kept; another is left and the next tried. A round
+// that kept none, a host refusing as its database is opened again,
+// SQLSTATE 08T02, is made again within the connect timeout, as
+// turborel-client's failover/again.rs makes it (RULES.md D29). No server
 // kept, the failure says why each was not.
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -40,15 +44,69 @@ internal static class Failover
     /// <returns>The connection.</returns>
     internal static async Task<NativeConnection> ConnectAsync(ConnectionSettings settings, CancellationToken cancellationToken)
     {
+        // A local socket uses no TLS, so settings of local hosts alone trust
+        // no authority, whatever the mode.
+        TlsOptions? tls = settings.Hosts.Any(h => h is TcpHost) ? TlsOf(settings) : null;
+        long began = Stopwatch.GetTimestamp();
+        TimeSpan wait = TimeSpan.Zero;
+        while (true)
+        {
+            long round = Stopwatch.GetTimestamp();
+            (NativeConnection? connection, List<(string At, TurborelException Failure)> tried) = await RoundAsync(settings, tls, cancellationToken).ConfigureAwait(false);
+            if (connection is not null)
+            {
+                return connection;
+            }
+
+            wait = Pause(wait, Stopwatch.GetElapsedTime(round));
+            if (!Again(tried, Stopwatch.GetElapsedTime(began), wait, settings.ConnectTimeout))
+            {
+                throw NoneKept(tried);
+            }
+
+            await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Whether <paramref name="failure"/> refuses a login while the database is opened again in place, SQLSTATE 08T02, to be made again once it is open.</summary>
+    /// <param name="failure">The failure.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool Reopening(TurborelException failure) => failure.SqlState == TurborelException.Reopening;
+
+    /// <summary>The wait before the next round, after one that took <paramref name="round"/> and the wait <paramref name="before"/>: twice that one, or the round's time if that is longer.</summary>
+    /// <param name="before">The wait before.</param>
+    /// <param name="round">How long the round took.</param>
+    /// <returns>The wait.</returns>
+    internal static TimeSpan Pause(TimeSpan before, TimeSpan round) =>
+        TimeSpan.FromTicks(Math.Max(before.Ticks > long.MaxValue / 2 ? long.MaxValue : before.Ticks * 2, round.Ticks));
+
+    /// <summary>
+    /// Whether the round that <paramref name="tried"/> is made again after
+    /// waiting <paramref name="pause"/>: a host refused for a reopen, and the
+    /// wait ends within <paramref name="limit"/> of the first round's start,
+    /// <paramref name="spent"/> ago. With no limit, no round is made again.
+    /// </summary>
+    /// <param name="tried">Each address tried, and why it was not kept.</param>
+    /// <param name="spent">The time since the first round began.</param>
+    /// <param name="pause">The wait before the next round.</param>
+    /// <param name="limit">The connect timeout, null for none.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool Again(IReadOnlyList<(string At, TurborelException Failure)> tried, TimeSpan spent, TimeSpan pause, TimeSpan? limit) =>
+        limit is { } bound && spent + pause < bound && tried.Any(t => Reopening(t.Failure));
+
+    // One round of the hosts, in the order the settings say: a connection
+    // kept, or each failure in turn; a refusal not to be retried thrown.
+    private static async Task<(NativeConnection? Connection, List<(string At, TurborelException Failure)> Tried)> RoundAsync(
+        ConnectionSettings settings,
+        TlsOptions? tls,
+        CancellationToken cancellationToken)
+    {
         ServerHost[] hosts = [.. settings.Hosts];
         if (settings.LoadBalance == LoadBalance.Random)
         {
             Shuffle(hosts, Seed());
         }
 
-        // A local socket uses no TLS, so settings of local hosts alone trust
-        // no authority, whatever the mode.
-        TlsOptions? tls = hosts.Any(h => h is TcpHost) ? TlsOf(settings) : null;
         var tried = new List<(string At, TurborelException Failure)>();
         foreach (ServerHost host in hosts)
         {
@@ -56,7 +114,7 @@ internal static class Failover
             {
                 try
                 {
-                    return target is null ? throw unresolved! : await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false);
+                    return (target is null ? throw unresolved! : await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false), tried);
                 }
                 catch (TurborelException failure) when (failure.SqlState != TurborelException.NotRetried)
                 {
@@ -65,7 +123,7 @@ internal static class Failover
             }
         }
 
-        throw NoneKept(tried);
+        return (null, tried);
     }
 
     /// <summary>Orders <paramref name="items"/> as drawn from <paramref name="seed"/> (Fisher and Yates, as Durstenfeld gives it): each order as likely, for a seed drawn at random.</summary>
