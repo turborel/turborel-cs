@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Turborel.Data.Tests.Tls;
 
-/// <summary>The tests that change the process's Network.framework switch, run alone.</summary>
+/// <summary>The tests that change the process's Network.framework switch, or whose own TLS server it fails under load, run alone.</summary>
 [CollectionDefinition(DisableParallelization = true)]
 public sealed class TlsSwitches;
 

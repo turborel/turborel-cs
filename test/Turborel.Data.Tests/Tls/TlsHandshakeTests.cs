@@ -17,7 +17,12 @@ using Xunit;
 
 namespace Turborel.Data.Tests.Tls;
 
-/// <summary>Tests of <see cref="TlsHandshake"/> and <see cref="TlsTarget"/>.</summary>
+/// <summary>
+/// Tests of <see cref="TlsHandshake"/> and <see cref="TlsTarget"/>, run
+/// alone: macOS's Network.framework fails a handshake now and then, OSStatus
+/// -1, while many run at once.
+/// </summary>
+[Collection(typeof(TlsSwitches))]
 public sealed class TlsHandshakeTests : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("turborel-cs-tls-");
