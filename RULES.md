@@ -516,6 +516,8 @@ Where the driver departs from turborel-client, the reference it follows
   server sent, none or one that begins no TLS record, where
   turborel-client reads rustls's error: .NET's exceptions of it differ
   from platform to platform (D28).
+- Each wait between rounds of the hosts while one refuses with 08T02 is
+  1 ms at least, where turborel-client's has no floor (D29).
 
 ### This driver's own
 
@@ -889,8 +891,10 @@ the server no more than half the time, and the round is made again only
 while the wait ends within the connect timeout from the first round's
 start. With no connect timeout, `connect_timeout=0`, no round is made
 again, as there is no bound to keep. Each round draws its random order
-again under `load_balance=random`. 08T01 still ends the connecting at
-once. `IsTransient` is true of 08T02, as of 08004: connecting again
+again under `load_balance=random`. The rounds are timed by `Stopwatch`,
+and each wait is 1 ms at least, where turborel-client's has no floor, so
+a round measured as no time never makes every wait none and the rounds
+spin. 08T01 still ends the connecting at once. `IsTransient` is true of 08T02, as of 08004: connecting again
 succeeds once the database is open. The wait honours the program's
 cancellation.
 

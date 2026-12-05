@@ -73,12 +73,15 @@ internal static class Failover
     /// <returns>Whether it does.</returns>
     internal static bool Reopening(TurborelException failure) => failure.SqlState == TurborelException.Reopening;
 
-    /// <summary>The wait before the next round, after one that took <paramref name="round"/> and the wait <paramref name="before"/>: twice that one, or the round's time if that is longer.</summary>
+    /// <summary>The least wait between rounds, so a round measured as no time never makes the rounds spin.</summary>
+    internal static readonly TimeSpan LeastPause = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>The wait before the next round, after one that took <paramref name="round"/> and the wait <paramref name="before"/>: twice that one, or the round's time if that is longer, and at least <see cref="LeastPause"/>.</summary>
     /// <param name="before">The wait before.</param>
     /// <param name="round">How long the round took.</param>
     /// <returns>The wait.</returns>
     internal static TimeSpan Pause(TimeSpan before, TimeSpan round) =>
-        TimeSpan.FromTicks(Math.Max(before.Ticks > long.MaxValue / 2 ? long.MaxValue : before.Ticks * 2, round.Ticks));
+        TimeSpan.FromTicks(Math.Max(Math.Max(before.Ticks > long.MaxValue / 2 ? long.MaxValue : before.Ticks * 2, round.Ticks), LeastPause.Ticks));
 
     /// <summary>
     /// Whether the round that <paramref name="tried"/> is made again after

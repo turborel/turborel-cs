@@ -25,7 +25,8 @@ public sealed class ReopeningTests
     /// A round is made again only if a host refused for a reopen, by its
     /// SQLSTATE alone, and the wait ends within the connect timeout; never
     /// with no timeout, and never for another refusal. Each wait doubles, or
-    /// is the round's time if that is longer.
+    /// is the round's time if that is longer, and is 1 ms at least, so a
+    /// round measured as no time never makes the rounds spin.
     /// </summary>
     [Fact]
     [Verifies("[CLIENT Several servers]")]
@@ -47,6 +48,7 @@ public sealed class ReopeningTests
         Assert.Equal(Ms(6), Failover.Pause(Ms(3), Ms(1)));
         Assert.Equal(Ms(20), Failover.Pause(Ms(6), Ms(20)));
         Assert.Equal(TimeSpan.MaxValue, Failover.Pause(TimeSpan.MaxValue, Ms(1)));
+        Assert.Equal((Ms(1), Ms(2), Ms(4)), (Failover.Pause(TimeSpan.Zero, TimeSpan.Zero), Failover.Pause(Ms(1), TimeSpan.Zero), Failover.Pause(Ms(2), TimeSpan.Zero)));
         Assert.True(Of(TurborelException.Reopening).Item2.IsTransient);
     }
 
