@@ -4,8 +4,9 @@
 // server's TB910, TB912, TB914, TB915 and TB916, and class 25 given whole,
 // the connection kept, the transaction as the flag says; TBS01 and TBR04
 // the connection lost and its stream closed at once, the server serving
-// nothing more; 28T02, class 28 of SQLCODE -919, a statement's failure,
-// the connection kept. None is sent again.
+// nothing more; a statement's class 28 of another SQLCODE than -919, as
+// 28T02 and SET SESSION AUTHORIZATION's 28000, the connection kept. None
+// is sent again.
 
 using System;
 using System.IO;
@@ -44,9 +45,11 @@ public sealed class ErrorClassTests
         // but a healthy server, told by its SQLSTATE alone.
         ("25000", -917, true, true),
 
-        // A compute node's certificate bound to other ranges: class 28 of
-        // SQLCODE -919, a statement's failure, told by its SQLSTATE alone.
-        ("28T02", -919, true, true),
+        // A statement's class 28 has another SQLCODE than -919 and leaves
+        // the connection: a compute node's certificate bound to other
+        // ranges, and SET SESSION AUTHORIZATION refused.
+        ("28T02", -104, true, true),
+        ("28000", -104, true, true),
     ];
 
     /// <summary>
@@ -128,8 +131,8 @@ public sealed class ErrorClassTests
 
     /// <summary>
     /// 28000 of SQLCODE -919 mid-session, a user dropped, loses the
-    /// connection, the server closing it, its stream read to its end; 28T02
-    /// of the same SQLCODE keeps it (RULES.md D35).
+    /// connection, the server closing it, its stream read to its end; 28T02,
+    /// of SQLCODE -104, keeps it (RULES.md D35).
     /// </summary>
     /// <returns>The task.</returns>
     [Fact]
@@ -142,7 +145,7 @@ public sealed class ErrorClassTests
         {
             await peer.LogInAsync();
             _ = await peer.ExpectAsync(RequestKinds.Query);
-            await peer.WriteAsync('E', Replies.Error(-919, "28T02", active: false));
+            await peer.WriteAsync('E', Replies.Error(-104, "28T02", active: false));
             _ = await peer.ExpectAsync(RequestKinds.Query);
             await peer.WriteAsync('E', Replies.Error(-919, "28000", active: false));
         });

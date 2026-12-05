@@ -43,7 +43,7 @@ standard and Turborel's manual define it; among them:
 | 24 | An invalid cursor state | kept |
 | 25 | An invalid transaction state, as 25001 of SET ROLE in an active transaction and 25006 of a change in a read-only one | kept, the transaction as the failure's flag says |
 | 26 | An invalid statement name | kept |
-| 28 | Invalid authorization, as 28000 of a user dropped mid-session, or 28T02 of a compute node's certificate bound to other ranges | lost, as the connection is made, a ChangeUser refused, or of SQLCODE -919 mid-session; kept of 28T02, its SQLCODE -919 though (RULES.md D35) |
+| 28 | Invalid authorization, as 28000 of credentials refused or of a user dropped mid-session, or 28T02 of a compute node's certificate bound to other ranges | lost of SQLCODE -919, as at login and of a session whose user was dropped, and of a ChangeUser refused; kept of a statement's, of another SQLCODE, as 28T02 and SET SESSION AUTHORIZATION's 28000, both -104 (RULES.md D35) |
 | 42 | A syntax error or access rule violated, run or prepared | kept |
 | 53 | Insufficient resources, as 53100 the disk full: of a login, the database waiting for room under its STORAGE.MAX_BYTES, passed for the next host with no round again | kept, of a statement; a login refused is lost, as every one is |
 | 40 | A transaction rolled back, as 40001 a serialization failure: the transaction ended, whatever the failure's flag says, never run again on the driver's own; ADO.NET has no class of its own for it, so it is a `TurborelException` of its SQLSTATE | kept |

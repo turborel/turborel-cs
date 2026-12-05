@@ -14,9 +14,6 @@ internal sealed record Failure
     /// <summary>The SQLSTATE class of an invalid authorization specification.</summary>
     private const string AuthorizationClass = "28";
 
-    /// <summary>A compute node's certificate bound to other ranges: of class 28 and SQLCODE -919, a statement's failure, the session kept.</summary>
-    private const string RangesNotBound = "28T02";
-
     /// <summary>Connection does not exist: a connection exception of another connection.</summary>
     private const string DoesNotExist = "08003";
 
@@ -67,18 +64,18 @@ internal sealed record Failure
     /// <summary>
     /// Gets a value indicating whether the connection it came on is lost:
     /// a connection exception, SQLSTATE class 08 but 08003, which names
-    /// another connection [PROTOCOL Error 'E']; class 28 of a connection
-    /// exception's SQLCODE, -919, as 28000 of a user dropped mid-session,
-    /// after which the server closes the connection, but 28T02, a compute
-    /// node's certificate bound to other ranges, after which it keeps the
-    /// session (RULES.md D35); or TBS01 or TBR04, a database whose store a
+    /// another connection [PROTOCOL Error 'E']; class 28 with SQLCODE -919,
+    /// credentials refused at login or a session whose user was dropped,
+    /// after which the server closes the connection, where a statement's
+    /// class 28 has another SQLCODE and leaves it, as 28T02 and SET SESSION
+    /// AUTHORIZATION's 28000 do (RULES.md D35); or TBS01 or TBR04, a database whose store a
     /// newer opener took or a member removed from its group, which serves
     /// nothing more, so the server is taken as gone (RULES.md D32).
     /// </summary>
     internal bool EndsConnection =>
         TurborelException.SaysGone(SqlState)
         || (SqlState.StartsWith(ConnectionClass, System.StringComparison.Ordinal) && SqlState != DoesNotExist)
-        || (SqlCode == ConnectionFailure.SqlCode && SqlState.StartsWith(AuthorizationClass, System.StringComparison.Ordinal) && SqlState != RangesNotBound);
+        || (SqlCode == ConnectionFailure.SqlCode && SqlState.StartsWith(AuthorizationClass, System.StringComparison.Ordinal));
 
     /// <summary>Gives the failure as the driver's error, all it says carried.</summary>
     /// <returns>The exception.</returns>

@@ -77,7 +77,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D32 | A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone |
 | D33 | A transaction's end closes its cursors; the statement runs again with no Close |
 | D34 | A wait a signal interrupts made again within its own deadline |
-| D35 | Class 28 of SQLCODE -919 ends the connection, but 28T02, which keeps it |
+| D35 | Class 28 ends the connection exactly when its SQLCODE is -919 |
 
 ---
 
@@ -515,9 +515,6 @@ Where the driver departs from turborel-client, the reference it follows
   from platform to platform (D28).
 - Each wait between rounds of the hosts while one refuses with 08T02 is
   1 ms at least, where turborel-client's has no floor (D29).
-- A statement's failure of SQLSTATE 28T02, of class 28 and SQLCODE
-  -919, keeps the connection, where turborel-client drops it by the
-  SQLCODE (turborel#120, D35).
 
 ### This driver's own
 
@@ -1005,20 +1002,20 @@ read bounded at one second, on Unix, and the read ends as its limit
 runs out, with the timeout's failure.
 
 
-#### D35. Class 28 of SQLCODE -919 ends the connection, but 28T02, which keeps it
+#### D35. Class 28 ends the connection exactly when its SQLCODE is -919
 
-An Error is the connection's, and loses it: of class 08 but 08003; of
-TBS01 or TBR04 (D32); and of class 28 with SQLCODE -919, as a login's
-refusal, or 28000 of a user dropped mid-session, after which the server
-closes the connection, which the protocol's page does not yet say
-(turborel#121). 28T02 is the one exception: a statement on a
-compute node may meet it, of SQLCODE -919, its certificate bound to
-other ranges than the statement names, and the server keeps the session,
-so the connection is kept, the failure given whole and never sent again,
-as a certificate does not change by itself. turborel-client's reader
-drops the connection on 28T02 too, by its SQLCODE (turborel#120). A
-refusal of ChangeUser, which the protocol says fails the connection,
-loses it whatever its class, 0P000 too, its stream read to its end (D27).
+An Error is the connection's, and loses it, of class 08 but 08003, of
+TBS01 or TBR04 (D32), and of class 28 with SQLCODE -919: credentials
+refused at login, or 28000 of a session whose user was dropped, after
+which the server closes the connection (Turborel's RULES.md D3720). A
+statement's class 28 has another SQLCODE and leaves the connection, as
+28T02, a compute node's certificate bound to other ranges than a
+statement names, and the 28000 of SET SESSION AUTHORIZATION do, each of
+SQLCODE -104: the driver keeps the connection after either, gives the
+failure whole and never sends it again, as a certificate does not change
+by itself. A refusal of ChangeUser, which the protocol says fails the
+connection, loses it whatever its class, 0P000 too, its stream read to
+its end (D27).
 
 ---
 
