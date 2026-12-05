@@ -48,7 +48,10 @@ node starts, is deposed or takes over, refuses a login with 08T02 until
 it is open. A round of the hosts that kept none, one refusing so, is
 made again after a wait, each wait twice the one before and at least as
 long as the round took, while the wait ends within the connect timeout
-from the first round; with `connect_timeout=0` no round is made again. `read-write` keeps
+from the first round; with `connect_timeout=0` no round is made again.
+A login refused with 53100, the database waiting for room under its
+STORAGE.MAX_BYTES, lasts until an operator acts, so it is passed for the
+next host and makes no round again. `read-write` keeps
 a server alone or its group's primary, `read-only` a replica; the role is
 read from SERVER_READ_ONLY, which the server tells every session.
 

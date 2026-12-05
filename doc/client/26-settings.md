@@ -158,7 +158,10 @@ with 08T02 as its database is opened again in place, is made again after
 a wait, each wait twice the one before and at least as long as the round
 took, a random order drawn again for each round, while the wait ends
 within the connect timeout from the first round; with no connect
-timeout no round is made again (RULES.md D29). A server that answers
+timeout no round is made again (RULES.md D29). A login refused with
+53100, the database waiting for room under its STORAGE.MAX_BYTES, lasts
+until an operator acts, so it is passed for the next host and makes no
+round again. A server that answers
 TBS01 or TBR04, at login or to a statement, serves nothing until it is
 stopped, so it is taken as gone: `Gone` holds it, shared by every
 connection the settings make, a data source's pool among them, and each

@@ -45,6 +45,7 @@ standard and Turborel's manual define it; among them:
 | 26 | An invalid statement name | kept |
 | 28 | Invalid authorization | lost, as the connection is made |
 | 42 | A syntax error or access rule violated, run or prepared | kept |
+| 53 | Insufficient resources, as 53100 the disk full: of a login, the database waiting for room under its STORAGE.MAX_BYTES, passed for the next host with no round again | kept, of a statement; a login refused is lost, as every one is |
 | 40 | A transaction rolled back, as 40001 a serialization failure: the transaction ended, whatever the failure's flag says, never run again on the driver's own; ADO.NET has no class of its own for it, so it is a `TurborelException` of its SQLSTATE | kept |
 | TB | Turborel's own, as TB920 for a statement cancelled, TBD01 for a debugger's request its target's state does not allow, TB911 a conflict that undid the statement alone, the transaction going on, TB918 a budget or limit spent, and TB910, TB912, TB914, TB915 and TB916 given whole as the server sent them; none sent again | kept |
 | TBS01, TBR04 | A database whose store a newer opener took, or a member removed from its replica group: it serves nothing until stopped | lost, its stream closed at once, the server taken as gone by the settings that reached it, so their later connections, a pool's among them, pass it for the next host (RULES.md D32) |

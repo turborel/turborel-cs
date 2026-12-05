@@ -887,7 +887,12 @@ the server no more than half the time, and the round is made again only
 while the wait ends within the connect timeout from the first round's
 start. With no connect timeout, `connect_timeout=0`, no round is made
 again, as there is no bound to keep. Each round draws its random order
-again under `load_balance=random`. The rounds are timed by `Stopwatch`,
+again under `load_balance=random`. A login refused with 53100, the
+database waiting for room under its STORAGE.MAX_BYTES, is no such
+moment's wait, as it lasts until an operator raises the limit or frees
+files (Turborel's RULES.md D3641): it passes to the next host and makes
+no round again, told by its SQLSTATE at login alone; on a statement
+53100 is an ordinary failure, the connection kept. The rounds are timed by `Stopwatch`,
 and each wait is 1 ms at least, where turborel-client's has no floor, so
 a round measured as no time never makes every wait none and the rounds
 spin. 08T01 still ends the connecting at once. `IsTransient` is true of 08T02, as of 08004: connecting again

@@ -124,6 +124,55 @@ public sealed class ReopeningTests
         Assert.True(Volatile.Read(ref rounds) > 1);
     }
 
+    /// <summary>
+    /// A login refused with 53100, the database waiting for room under its
+    /// STORAGE.MAX_BYTES, makes no round again: a server alone is tried
+    /// once, its refusal given whole, well within the connect timeout; with
+    /// several hosts connecting passes to the next.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Several servers]")]
+    [Verifies("[DESIGN] D29")]
+    public async Task AFullStoreMakesNoRoundAgain()
+    {
+        int tried = 0;
+        await using var full = FakeServer.Start(async peer =>
+        {
+            _ = Interlocked.Increment(ref tried);
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('E', Replies.Error(-918, "53100"));
+            await peer.EndAsync();
+        });
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => Settings(full, "5").ConnectAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(("53100", false), (refused.SqlState, refused.IsTransient));
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(2));
+        await full.PlayedAsync();
+        Assert.Equal(1, Volatile.Read(ref tried));
+        Assert.False(Failover.Again([("a", refused)], TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(5)));
+
+        await using var refusing = FakeServer.Start(async peer =>
+        {
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('E', Replies.Error(-918, "53100"));
+            await peer.EndAsync();
+        });
+        await using var next = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync();
+            _ = await peer.ExpectAsync(RequestKinds.Terminate);
+        });
+        var both = ConnectionSettings.ResolveIn(
+            new ConnectionOptions().Set(ConnectionOptions.User, "ann").Set(ConnectionOptions.Host, $"127.0.0.1:{refusing.Port},127.0.0.1:{next.Port}")
+                .Set(ConnectionOptions.TlsMode, "disable").Set(ConnectionOptions.Passfile, "/nonexistent").Set(ConnectionOptions.ConnectTimeout, "5"),
+            _ => null);
+        NativeConnection connected = await both.ConnectAsync(TestContext.Current.CancellationToken);
+        await connected.TerminateAsync(TestContext.Current.CancellationToken);
+        await refusing.PlayedAsync();
+        await next.PlayedAsync();
+    }
+
     // A failure of SQLSTATE state, at an address.
     private static (string, TurborelException) Of(string state) => ("a", new TurborelException(-919, state, "refused"));
 
