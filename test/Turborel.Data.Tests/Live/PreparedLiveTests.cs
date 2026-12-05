@@ -249,8 +249,8 @@ public sealed class PreparedLiveTests(LiveServer server)
     /// A <c>?</c>'s value inserted is cut to its column, completing with the
     /// warning 01004; one compared with a column is compared whole, as the
     /// longest string, so it finds no row the column cuts to and warns
-    /// nothing, with ORDER BY or without; one longer than the longest string,
-    /// 32767 characters, is refused, 07006 [PROTOCOL Errors and notices].
+    /// nothing, with ORDER BY or without, up to the longest string, 32767
+    /// characters; one longer is refused, 07006.
     /// </summary>
     [Fact]
     [Verifies("[CLIENT Prepared statements]")]
@@ -270,6 +270,8 @@ public sealed class PreparedLiveTests(LiveServer server)
             PreparedStatement compared = await c.PrepareAsync($"SELECT V FROM {t} WHERE V = ?{order}", TestContext.Current.CancellationToken);
             RowsOutcome found = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, ["abcdefgh"], TestContext.Current.CancellationToken));
             Assert.Equal((0, (string?)null), (found.Rows.Count, c.Warning));
+            RowsOutcome longest = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new string('a', 32767)], TestContext.Current.CancellationToken));
+            Assert.Equal((0, (string?)null), (longest.Rows.Count, c.Warning));
             Assert.Equal("07006", (await Assert.ThrowsAsync<TurborelException>(() => c.ExecuteAsync(compared, [new string('a', 32768)], TestContext.Current.CancellationToken))).SqlState);
         }
 
@@ -279,8 +281,8 @@ public sealed class PreparedLiveTests(LiveServer server)
     /// <summary>
     /// An UPDATE's <c>?</c> is cut to its column with 01004, as an INSERT's
     /// is; a binary <c>?</c> compared with a column is compared whole,
-    /// finding nothing the column holds cut, and one longer than the longest
-    /// binary string, 32767 octets, is refused, 07006.
+    /// finding nothing the column holds cut, up to the longest binary string,
+    /// 32767 octets; one longer is refused, 07006.
     /// </summary>
     [Fact]
     [Verifies("[CLIENT Prepared statements]")]
@@ -299,6 +301,8 @@ public sealed class PreparedLiveTests(LiveServer server)
         Assert.Single(Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new byte[] { 1, 2, 3, 4, 5 }], TestContext.Current.CancellationToken)).Rows);
         RowsOutcome longer = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }], TestContext.Current.CancellationToken));
         Assert.Equal((0, (string?)null), (longer.Rows.Count, c.Warning));
+        RowsOutcome longest = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new byte[32767]], TestContext.Current.CancellationToken));
+        Assert.Equal((0, (string?)null), (longest.Rows.Count, c.Warning));
         TurborelException tooLong = await Assert.ThrowsAsync<TurborelException>(() => c.ExecuteAsync(compared, [new byte[32768]], TestContext.Current.CancellationToken));
         Assert.Equal((-921, "07006"), (tooLong.SqlCode, tooLong.SqlState));
         _ = await c.DoneAsync("ROLLBACK");
