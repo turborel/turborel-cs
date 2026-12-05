@@ -213,10 +213,13 @@ cursor left there and open. A fetch that fails leaves the cursor where
 it was. A move other than `Next` on a cursor opened forward is refused
 by the server, SQLSTATE 42000, the cursor left open. Without `scroll`,
 `OpenScrollableAsync`, and a move other than `Next`, are refused before
-anything is sent (RULES.md D31). The server keeps a scrollable cursor
-open past its transaction's end (turborel#119), so before the statement
-runs again on that cursor, by any method, the connection closes one its
-transaction's COMMIT or ROLLBACK left open (RULES.md D33).
+anything is sent (RULES.md D31).
+
+The server keeps a cursor open past its transaction's end, a scrollable
+one or a forward one with rows left (turborel#119), so before a
+statement runs again on that cursor, by any method, the connection
+closes one its transaction's COMMIT or ROLLBACK left open, a Close
+refused as not open passed over (RULES.md D33).
 
 ### What a completion tells
 

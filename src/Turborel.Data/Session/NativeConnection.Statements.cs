@@ -144,6 +144,7 @@ public sealed partial class NativeConnection
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
+        Opened(statement.Number, cursor, more);
         return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
 
@@ -160,6 +161,10 @@ public sealed partial class NativeConnection
         NeedsUnless(cursor == 0, Capabilities.Cursors);
         await SendAsync(new Request.Fetch(new StatementCursor(statement.Number, cursor), rows), cancellationToken).ConfigureAwait(false);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
+        if (!more && _opened.TryGetValue((statement.Number, cursor), out (ulong Ended, bool Scrollable) open) && !open.Scrollable)
+        {
+            _ = _opened.Remove((statement.Number, cursor));
+        }
         return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
 
@@ -194,7 +199,7 @@ public sealed partial class NativeConnection
         await CloseLeftOpenAsync(statement.Number, cursor, cancellationToken).ConfigureAwait(false);
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes) { Scroll = true };
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        _scrolled[(statement.Number, cursor)] = _transactionsEnded;
+        _opened[(statement.Number, cursor)] = (_transactionsEnded, true);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
         return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
@@ -234,18 +239,19 @@ public sealed partial class NativeConnection
     {
         Misuse.ThrowIfNull(statement);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
-        _ = _scrolled.Remove((statement.Number, cursor));
+        _ = _opened.Remove((statement.Number, cursor));
         await SendAsync(new Request.Close(new StatementCursor(statement.Number, cursor)), cancellationToken).ConfigureAwait(false);
         _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Closes the scrollable cursor numbered <paramref name="cursor"/> of
-    /// statement <paramref name="statement"/> if one was opened in a
-    /// transaction that has since ended, before the statement runs again:
-    /// turborel's server keeps such a cursor in the connection's table past
-    /// its transaction's end, so an Execute of it would fail with 24000 until
-    /// it is closed (turborel#119, RULES.md D33).
+    /// Closes the cursor numbered <paramref name="cursor"/> of statement
+    /// <paramref name="statement"/> if one was opened in a transaction that
+    /// has since ended, before the statement runs again: turborel's server
+    /// keeps such a cursor in the connection's table past its transaction's
+    /// end, scrollable or forward with rows left, so an Execute of it would
+    /// fail with 24000 until it is closed (turborel#119, RULES.md D33). A
+    /// 24000 of the Close, of a cursor the server let go, is passed over.
     /// </summary>
     /// <param name="statement">The statement's number.</param>
     /// <param name="cursor">The cursor's number.</param>
@@ -253,13 +259,37 @@ public sealed partial class NativeConnection
     /// <returns>The task.</returns>
     internal async Task CloseLeftOpenAsync(uint statement, uint cursor, CancellationToken cancellationToken)
     {
-        if (_scrolled.TryGetValue((statement, cursor), out ulong opened) && opened != _transactionsEnded)
+        if (_opened.TryGetValue((statement, cursor), out (ulong Ended, bool Scrollable) opened) && opened.Ended != _transactionsEnded)
         {
-            _ = _scrolled.Remove((statement, cursor));
+            _ = _opened.Remove((statement, cursor));
             await SendAsync(new Request.Close(new StatementCursor(statement, cursor)), cancellationToken).ConfigureAwait(false);
-            _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (TurborelException notOpen) when (notOpen.SqlState == InvalidCursorState && !IsLost)
+            {
+                // The server had let it go: nothing was left open.
+            }
         }
     }
+
+    // A forward cursor opened, noted while it has rows left; one whose
+    // rows ended is closed, and forgotten.
+    private void Opened(uint statement, uint cursor, bool more)
+    {
+        if (more)
+        {
+            _opened[(statement, cursor)] = (_transactionsEnded, false);
+        }
+        else
+        {
+            _ = _opened.Remove((statement, cursor));
+        }
+    }
+
+    // The SQLSTATE of a cursor not open, or open, as a request needs.
+    private const string InvalidCursorState = "24000";
 
     /// <summary>Describes <paramref name="statement"/> again: its parameters' types and its columns, as they are now.</summary>
     /// <param name="statement">The statement.</param>
@@ -303,9 +333,9 @@ public sealed partial class NativeConnection
     public async Task DeallocateAsync(PreparedStatement statement, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(statement);
-        foreach ((uint Statement, uint Cursor) scrolled in _scrolled.Keys.Where(k => k.Statement == statement.Number).ToArray())
+        foreach ((uint Statement, uint Cursor) scrolled in _opened.Keys.Where(k => k.Statement == statement.Number).ToArray())
         {
-            _ = _scrolled.Remove(scrolled);
+            _ = _opened.Remove(scrolled);
         }
 
         await SendAsync(new Request.Deallocate(statement.Number), cancellationToken).ConfigureAwait(false);
