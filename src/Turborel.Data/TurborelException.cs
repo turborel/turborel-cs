@@ -57,6 +57,17 @@ public sealed class TurborelException : DbException
     /// <summary>The SQLSTATE of a login refused while the database is opened again in place, to be made again once it is open.</summary>
     internal const string Reopening = "08T02";
 
+    /// <summary>The SQLSTATE of a statement on a database whose store a newer opener took, which serves nothing until it is stopped: its server is taken as gone.</summary>
+    internal const string Fenced = "TBS01";
+
+    /// <summary>The SQLSTATE of a statement on a member removed from its replica group, which serves nothing until its server is stopped: its server is taken as gone.</summary>
+    internal const string Removed = "TBR04";
+
+    /// <summary>Whether <paramref name="sqlState"/> says the server serves nothing more, TBS01 or TBR04, so it is taken as gone.</summary>
+    /// <param name="sqlState">The SQLSTATE.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool SaysGone(string sqlState) => sqlState is Fenced or Removed;
+
     // The SQLSTATE of a login refused as the database was opened again.
     private const string ConnectAgain = "08004";
 

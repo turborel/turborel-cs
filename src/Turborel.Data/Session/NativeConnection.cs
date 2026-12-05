@@ -354,6 +354,8 @@ public sealed partial class NativeConnection : IAsyncDisposable
         }
     }
 
+    /// <summary>Gets or sets what is done once the server answers TBS01, as settings that made the connection note its host gone.</summary>
+    internal Action? Gone { get; set; }
 
     /// <summary>
     /// Refuses an offer whose connection attributes are past the protocol's

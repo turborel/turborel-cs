@@ -88,6 +88,9 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
     /// <summary>Gets the SCRAM keys of its connections, so a reconnection skips their derivation; shared by its copies.</summary>
     public KeyCache KeyCache { get; init; } = new();
 
+    /// <summary>Gets the hosts taken as gone, as one answered SQLSTATE TBS01 or TBR04: shared by every connection these settings make, which pass them (RULES.md D32).</summary>
+    public GoneHosts Gone { get; init; } = new();
+
     /// <summary>Gives the settings <paramref name="explicitOptions"/> gives, then the service it or the environment names, then the environment, then the defaults.</summary>
     /// <param name="explicitOptions">The program's own settings.</param>
     /// <returns>The settings.</returns>

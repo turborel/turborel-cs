@@ -179,7 +179,9 @@ public sealed partial class NativeConnection
                 _told.Completed = completed;
                 break;
             case Reply.Error error:
-                (InTransaction, Warning) = (error.Failure.Active, null);
+                // Class 40 rolled the transaction back, whatever the flag
+                // says (RULES.md D32).
+                (InTransaction, Warning) = (error.Failure.Active && !error.Failure.SqlState.StartsWith("40", StringComparison.Ordinal), null);
                 break;
             case Reply.Description:
                 (InTransaction, Warning) = (true, null);
@@ -346,7 +348,17 @@ public sealed partial class NativeConnection
         if (reply is Reply.Error { Failure.EndsConnection: true } fatal)
         {
             _ = Lose(fatal.Failure.ToException());
-            await EndOfStreamAsync(cancellationToken).ConfigureAwait(false);
+            if (TurborelException.SaysGone(fatal.Failure.SqlState))
+            {
+                // The server keeps the connection and serves nothing on it:
+                // it is gone, its stream closed with no end to read.
+                Gone?.Invoke();
+                await ClosedAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await EndOfStreamAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return reply;

@@ -74,6 +74,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D29 | A round of the hosts made again while one refuses as its database is opened again, 08T02 |
 | D30 | What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds |
 | D31 | A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation |
+| D32 | A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone |
 
 ---
 
@@ -935,6 +936,31 @@ do (D15). ADO.NET's `DbDataReader` and `DbBatch` read forward only, with
 no form for another move, so their pages point to the cursor.
 Forward-only cursors stay the default.
 
+
+#### D32. A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone
+
+A failure the server sends is given whole, its SQLCODE and SQLSTATE as
+sent, and the driver sends no statement again on its own. Class 08 loses
+the connection (D27). Class 40 rolled the transaction back, so
+`InTransaction` is false after it whatever the failure's flag says, the
+connection kept; ADO.NET has no exception class of its own for a
+rolled-back or serialization failure, so it is a `TurborelException` of
+its SQLSTATE, not transient. TB911 undid the statement alone, the
+transaction going on; class 25, TB918, and the server's TB910, TB912,
+TB914, TB915 and TB916 keep the connection, the transaction as the
+failure's flag says.
+
+TBS01, a database whose store a newer opener took, and TBR04, a member
+removed from its replica group, each serve nothing until the server is
+stopped. They are no class 08, but such a server is gone: the
+connection is lost by the failure, and its stream closed at once, as the
+server keeps the connection open with nothing more to serve. Settings
+that reached it take its host as gone, `ConnectionSettings.Gone`,
+shared by every connection they make, a data source's pool among them,
+and each round of the hosts passes it as it passes one unreachable,
+never connecting to it again on its own; a failure at login does the
+same. `Gone.Clear()` lets the program try such servers again once it
+knows they serve. turborel-client gives neither a meaning of its own.
 
 ---
 

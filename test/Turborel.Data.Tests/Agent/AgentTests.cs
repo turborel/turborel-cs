@@ -113,6 +113,13 @@ public sealed class AgentTests
 
         TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => agent.QueryAsync(sql, TestContext.Current.CancellationToken));
         Assert.Equal(state, refused.SqlState);
+        if (state is "08002" or "08003")
+        {
+            // The program's other connections are kept: the current one still runs.
+            _ = await agent.QueryAsync("SET CONNECTION 'alpha'", TestContext.Current.CancellationToken);
+            Assert.IsType<DoneOutcome>(await agent.QueryAsync("VALUES 1", TestContext.Current.CancellationToken));
+        }
+
         await agent.TerminateAsync();
     }
 

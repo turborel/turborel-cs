@@ -114,6 +114,12 @@ internal static class Failover
         var tried = new List<(string At, TurborelException Failure)>();
         foreach (ServerHost host in hosts)
         {
+            if (settings.Gone.Contains(host))
+            {
+                tried.Add((host.ToString(), new TurborelException(-917, TurborelException.Fenced, "[DESIGN] the server is taken as gone: it answered TBS01 or TBR04, its database serving nothing until it is stopped")));
+                continue;
+            }
+
             foreach ((string at, Target? target, TurborelException? unresolved) in await TargetsAsync(host, settings.Tls.ServerName, tls, cancellationToken).ConfigureAwait(false))
             {
                 try
@@ -122,6 +128,11 @@ internal static class Failover
                 }
                 catch (TurborelException failure) when (failure.SqlState != TurborelException.NotRetried)
                 {
+                    if (TurborelException.SaysGone(failure.SqlState))
+                    {
+                        settings.Gone.Add(host);
+                    }
+
                     tried.Add((at, failure));
                 }
             }
@@ -274,6 +285,8 @@ internal static class Failover
             throw;
         }
 
+        // A server that answers TBS01 later is taken as gone by the settings.
+        connection.Gone = () => settings.Gone.Add(host);
         await ServerRole.CheckAsync(connection, settings.Target, cancellationToken).ConfigureAwait(false);
         return connection;
     }

@@ -54,6 +54,7 @@ public sealed record ConnectionSettings
     public TlsCredentials? TlsCredentials { get; init; }
     public TlsFiles Tls { get; init; }
     public KeyCache KeyCache { get; init; }
+    public GoneHosts Gone { get; init; }
     public static ConnectionSettings Resolve(ConnectionOptions explicitOptions);
     public static ConnectionSettings ResolveIn(ConnectionOptions explicitOptions, Func<string, string?> variable);
     public static ConnectionSettings FromUri(string uri);
@@ -66,6 +67,12 @@ public sealed record ConnectionSettings
 public abstract record ServerHost { public const int DefaultPort = 7422; public const string DefaultName = "localhost"; }
 public sealed record TcpHost(string Name, int Port) : ServerHost;
 public sealed record LocalHost(string Path) : ServerHost;
+public sealed class GoneHosts
+{
+    public int Count { get; }
+    public bool Contains(ServerHost host);
+    public void Clear();
+}
 public sealed record TlsFiles(string? Roots, bool SystemRoots, string? Certificate, string? Key, string? ServerName);
 public enum TlsMode { Disable, Prefer, Require, VerifyCa, VerifyFull }
 public enum TargetRole { Any, ReadWrite, ReadOnly }
@@ -151,8 +158,13 @@ with 08T02 as its database is opened again in place, is made again after
 a wait, each wait twice the one before and at least as long as the round
 took, a random order drawn again for each round, while the wait ends
 within the connect timeout from the first round; with no connect
-timeout no round is made again (RULES.md D29). With none kept, the
-failure is the one server's, or names each address and why.
+timeout no round is made again (RULES.md D29). A server that answers
+TBS01 or TBR04, at login or to a statement, serves nothing until it is
+stopped, so it is taken as gone: `Gone` holds it, shared by every
+connection the settings make, a data source's pool among them, and each
+round passes it for the next host, never connecting to it again on its
+own, until the program calls `Gone.Clear()` (RULES.md D32). With none
+kept, the failure is the one server's, or names each address and why.
 
 `TlsMode` says how TCP uses TLS: `Prefer` and `Require` take any
 certificate, `VerifyCa` one issued by an authority trusted, `VerifyFull`

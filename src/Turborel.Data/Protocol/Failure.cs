@@ -65,10 +65,14 @@ internal sealed record Failure
     /// Gets a value indicating whether the connection it came on is lost:
     /// a connection exception, SQLSTATE class 08 but 08003, which names
     /// another connection; or credentials refused as it is made, class 28
-    /// of a connection exception's SQLCODE [PROTOCOL Error 'E'].
+    /// of a connection exception's SQLCODE [PROTOCOL Error 'E']; or TBS01 or
+    /// TBR04, a database whose store a newer opener took or a member removed
+    /// from its group, which serves nothing more, so the server is taken as
+    /// gone (RULES.md D32).
     /// </summary>
     internal bool EndsConnection =>
-        (SqlState.StartsWith(ConnectionClass, System.StringComparison.Ordinal) && SqlState != DoesNotExist)
+        TurborelException.SaysGone(SqlState)
+        || (SqlState.StartsWith(ConnectionClass, System.StringComparison.Ordinal) && SqlState != DoesNotExist)
         || (SqlCode == ConnectionFailure.SqlCode && SqlState.StartsWith(AuthorizationClass, System.StringComparison.Ordinal));
 
     /// <summary>Gives the failure as the driver's error, all it says carried.</summary>

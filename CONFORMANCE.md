@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 307 |
-| The client library | 109 |
-| Settings, pipelines and pools | 91 |
-| All but the standard API | 507 |
+| The protocol | 314 |
+| The client library | 110 |
+| Settings, pipelines and pools | 93 |
+| All but the standard API | 517 |
 
 ---
 
@@ -618,6 +618,13 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-ERRN-8 | SQLSTATE 08T01, SQLCODE -919, the connection refused and not to be retried, while the database is held REFUSED, its message the operator's | `[PROTOCOL Errors and notices]` | done |
 | P-ERRN-9 | SQLSTATE 08T02, a login refused while the database is opened again in place (a replica's node starting, deposed or taking over); passes once it is open | `[PROTOCOL Errors and notices]` | done |
 | P-ERRN-10 | SQLSTATE 08007, SQLCODE -922, a commit in doubt: its outcome is unknown, so the driver never retries or replays the COMMIT (nor the transaction) on its own, with no failover round, pool retry or transient classification; it is given whole to the application, which decides | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-11 | SQLSTATE TBS01, SQLCODE -917, "A statement on a database kept in a store whose directory a newer opener took, which it learned by a commit or by its look each STORAGE.FENCE_CHECK_MS. Its database serves nothing, not even a read, until it is stopped." (Appendix A): the driver never retries the statement, or any other, on the same connection, and treats the server as gone, as for a member removed from its group; the decision is by SQLSTATE TBS01 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-12 | SQLSTATE TBR04, SQLCODE -917, "A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000." (Appendix A): the driver never retries the statement, or any other, on the same connection, and treats the server as gone; the decision is by SQLSTATE TBR04 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-13 | Class 40, the transaction rolled back: 40000 "Transaction rollback", 40001 "Transaction rollback: serialization failure", 40002 "Transaction rollback: integrity constraint violation, at commit" (Appendix A): the driver takes the transaction as ended, no longer active, keeps the connection, and never runs the transaction again on its own; where the standard API has a class for a rolled-back or serialization failure, it is raised as that | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-14 | SQLSTATE TB911, "Conflict with another transaction: the statement undone, the transaction going on" (Appendix A): the driver keeps the transaction active and the connection, and never runs the statement again on its own | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-15 | SQLSTATE TB918, "The memory budget is spent, a buffer pool has no frame free, a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS, or a user runs as many statements as its STATEMENT LIMIT allows" (Appendix A): the statement failed, the connection kept, never run again on the driver's own | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-16 | SQLSTATEs TB910 "The Rust API was misused, or a defect, or a registered vector distance function that breaks its contract; or a change of a replica group ALTER DATABASE refuses, REPLICATION MEMBERS of a database no server can make a group, keeping fewer than half the group's members, rounded up, or adding a member numbered no higher than every number the group has given, and PRIMARY TO of a database kept by no group or while a change of the members or a hand-over is pending (ALTER DATABASE)", TB912 "Refused by the transaction policy", TB914 "A table damaged by a change that could not be undone", TB915 "A file could not be read, written or synced" and TB916 "Stored data failed its checksum or format" (Appendix A): each given whole as the server sent it, never of class 08, the connection kept, never retried | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-17 | Class 25: 25000 "Invalid transaction state", 25001 "Invalid transaction state: active SQL-transaction, of SET ROLE", 25006 "Invalid transaction state: read-only SQL-transaction, of TRUNCATE TABLE and MERGE, and of every change while DATABASE.READ_ONLY is ON; other changes in a READ ONLY transaction are 25000" (Appendix A): given as the server sent it, the connection and the transaction's state as the Error's active flag says, never retried | `[PROTOCOL Errors and notices]` | done |
 
 ### Sample frames
 
@@ -823,6 +830,7 @@ From `doc/client/03-library.md`, The Client Library.
 | C-AGENT-3 | SET CONNECTION | `[CLIENT The SQL-agent]` | done |
 | C-AGENT-4 | DISCONNECT | `[CLIENT The SQL-agent]` | done |
 | C-AGENT-5 | Every other statement sent to the current connection | `[CLIENT The SQL-agent]` | done |
+| C-AGENT-6 | CONNECT of a connection name in use refused with SQLSTATE 08002, "Connection exception: connection name in use", and SET CONNECTION or DISCONNECT of a name not open with 08003, "Connection exception: connection does not exist" (Appendix A), the program's other connections kept | `[CLIENT The SQL-agent]` | done |
 
 ---
 
@@ -908,6 +916,8 @@ From `doc/client/04-library-connections.md`, Connection Settings, Pipelines and 
 | C-HOSTS-8 | The role a connection's session sees | `[CLIENT Several servers]` | done |
 | C-HOSTS-9 | A refusal of SQLSTATE 08T01 ends the connecting at once, given as the server told it, no host after it tried | `[CLIENT Several servers]` | done |
 | C-HOSTS-10 | A round of the hosts that kept none, one refusing with 08T02, is made again after a wait, each wait twice the one before and at least as long as the round took, all within the connect timeout from the first round; with `connect_timeout=0` no round is made again | `[CLIENT Several servers]` | done |
+| C-HOSTS-11 | A server that answers SQLSTATE TBS01 is passed for the next host, as one gone: with several hosts, connecting or a pool's next connection moves to the next, never sending to that server again on its own; the decision is by SQLSTATE TBS01 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[CLIENT Several servers]` | done |
+| C-HOSTS-12 | A server that answers SQLSTATE TBR04, a member removed from its group, is passed for the next host, as one gone: with several hosts, connecting or a pool's next connection moves to the next, never sending to that server again on its own; the decision is by SQLSTATE TBR04 alone, never by SQLCODE, as -917 is also every class 25 state, a backup's 25000 refusal of a change among them, whose server is healthy | `[CLIENT Several servers]` | done |
 
 ### TLS by mode
 
