@@ -271,22 +271,43 @@ public sealed class ValueTests
     }
 
     /// <summary>
-    /// Value tags 18 and 19, a large object's stored form, and a truth value
-    /// other than 0 or 1 fail their request, SQLCODE -916; other unknown tags
-    /// fail the connection; a value of no type the protocol carries is
-    /// refused, SQLSTATE 22000.
+    /// A truth value other than 0 or 1 fails its request, SQLCODE -916;
+    /// value tags 18 and 19, the large object types' tags, fail the
+    /// connection, as any tag of no value does; a value of no type the
+    /// protocol carries is refused, SQLSTATE 22000.
     /// </summary>
     [Fact]
     [Verifies("[PROTOCOL Values]")]
     public void UnknownValuesFail()
     {
-        Wire.FailsValue(() => Read(Wire.Hex("12")), Sections.Values);
-        Wire.FailsValue(() => Read(Wire.Hex("13")), Sections.Values);
+        Wire.Fails(() => Read(Wire.Hex("12")), Sections.Values);
+        Wire.Fails(() => Read(Wire.Hex("13")), Sections.Values);
         Wire.Fails(() => Read(Wire.Hex("1C")), Sections.Values);
         Wire.FailsValue(() => Read(Wire.Hex("0E 02")), Sections.Values);
         TurborelException refused = Assert.Throws<TurborelException>(() => Wire.Written(w => ValueCodec.Write(w, new StringBuilder())));
         Assert.Equal((-301, "22000"), (refused.SqlCode, refused.SqlState));
         Assert.Equal(Wire.Hex("00"), Wire.Written(w => ValueCodec.Write(w, DBNull.Value)));
+    }
+
+    /// <summary>
+    /// No value is written with tag 18 or 19: the tag writer refuses either,
+    /// nothing written, and a large object's value, whole or by its locator,
+    /// is written with tag 20 or 21.
+    /// </summary>
+    [Fact]
+    [Verifies("[PROTOCOL Values]")]
+    [Verifies("[DESIGN] D30")]
+    public void NoValueIsWrittenWithTag18Or19()
+    {
+        foreach (byte tag in new[] { Tags.Clob, Tags.Blob })
+        {
+            var w = new WireWriter();
+            TurborelException refused = Assert.Throws<TurborelException>(() => ValueCodec.WriteTag(w, tag));
+            Assert.Equal((-301, "22000", 0), (refused.SqlCode, refused.SqlState, w.ToArray().Length));
+        }
+
+        Assert.Equal(Tags.LargeObjectWhole, Wire.Written(w => ValueCodec.Write(w, TurborelLargeObject.Whole(LargeObjectKind.Character, "text"u8.ToArray())))[0]);
+        Assert.Equal(Tags.LargeObjectLocator, Wire.Written(w => ValueCodec.Write(w, TurborelLargeObject.ByLocator(LargeObjectKind.Binary, 1, (4, 4))))[0]);
     }
 
     private static object? Read(byte[] bytes)

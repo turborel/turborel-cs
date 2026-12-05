@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 299 |
+| The protocol | 300 |
 | The client library | 108 |
 | Settings, pipelines and pools | 91 |
-| All but the standard API | 498 |
+| All but the standard API | 499 |
 
 ---
 
@@ -176,6 +176,7 @@ From `doc/client/05-protocol.md`, The Native Protocol.
 | P-VAL-101 | A datetime's zoned byte 1 for a type WITH TIME ZONE; without a zone, the displacement the value is shown in | `[PROTOCOL Values]` | done |
 | P-VAL-102 | A large object of at most SERVER.LOB_INLINE_BYTES, 64 KiB by default, read whole; a longer one by its locator, valid until its transaction ends | `[PROTOCOL Values]` | done |
 | P-VAL-103 | A large object sent whole, or as a locator the client made with Lob requests | `[PROTOCOL Values]` | done |
+| P-TAG-18 | No value has tag 18 or 19, the large object types' tags; a value of either tag fails the connection, as a large object's value is tag 20 or 21 | `[PROTOCOL Values]` | done |
 
 ### JSON values
 

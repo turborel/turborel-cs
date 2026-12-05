@@ -104,6 +104,7 @@ public sealed partial class NativeConnection : IAsyncDisposable
         Misuse.ThrowIfNull(target);
         Misuse.ThrowIfNull(mechanism);
         options ??= ConnectOptions.Default;
+        RefuseUnbounded(options.Offer);
         if (target.IsPlainTcp)
         {
             RefuseInTheClear(mechanism);
@@ -350,6 +351,22 @@ public sealed partial class NativeConnection : IAsyncDisposable
         if (!_told.Has(capability))
         {
             throw ConnectionFailure.Of($"[DESIGN] the server did not grant {capability}, which this needs");
+        }
+    }
+
+
+    /// <summary>
+    /// Refuses an offer whose connection attributes are past the protocol's
+    /// bounds, SQLSTATE 08001, before any connection is made, as the server
+    /// would fail the connection of its Hello (RULES.md D30).
+    /// </summary>
+    /// <param name="offer">The offer.</param>
+    /// <exception cref="TurborelException">SQLCODE -919, SQLSTATE 08001, if they are past them.</exception>
+    internal static void RefuseUnbounded(Offer offer)
+    {
+        if (!Request.AttributesBounded(offer.Attributes))
+        {
+            throw new TurborelException(-919, "08001", Request.Unbounded("connection"));
         }
     }
 

@@ -72,6 +72,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D27 | The server's last reply read, then the stream to its end, before the connection is taken as gone |
 | D28 | TLS verify-full by default, a channel binding required over TLS it verifies, each refusal saying what to do |
 | D29 | A round of the hosts made again while one refuses as its database is opened again, 08T02 |
+| D30 | What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds |
 
 ---
 
@@ -486,15 +487,6 @@ Where the driver departs from turborel-client, the reference it follows
   `SslStream` exports no keying material, and the driver takes no
   dependency beyond the BCL (R-DEP-1). The server takes either binding
   over TLS 1.3 (Turborel's manual, Users and Authentication).
-- Value tags 18 and 19, which the page does not list, are refused as a
-  value the client cannot take: the request fails, SQLCODE -916 and
-  SQLSTATE TB916, the rest of its replies read past and the connection
-  kept, as of any such value. turborel-protocol reads them as a large
-  object's stored form, which the server never sends.
-- Attributes past the page's bounds, more than 32, a name longer than 64
-  octets or a value longer than 1,024, are refused before anything is
-  sent, SQLCODE -919 and SQLSTATE 08006, the connection kept;
-  turborel-client sends them, and the server fails the connection.
 - A routine debugger's wait takes a time limit over any stream, a stream
   the program gave among them, where turborel-client refuses one of a
   stream given to `open`: the driver waits on the read of the next
@@ -897,6 +889,26 @@ a round measured as no time never makes every wait none and the rounds
 spin. 08T01 still ends the connecting at once. `IsTransient` is true of 08T02, as of 08004: connecting again
 succeeds once the database is open. The wait honours the program's
 cancellation.
+
+
+#### D30. What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds
+
+A message takes at most 32 attributes, each name of 1 to 64 bytes and
+each value of at most 1024, and the server fails the connection of a
+message past them. As turborel-client (D3532), connection attributes
+past them refuse the connection with SQLSTATE 08001, SQLCODE -919,
+before any connection is made, and settings whose `application_name` is
+longer than 1024 bytes are refused so before any host is tried. Query
+attributes past them, of a Query or an Execute, are refused with
+SQLSTATE 08006 before anything is sent, the connection kept. Cutting
+them to fit would send an attribute the program did not write.
+
+No value is written with tag 18 or 19, the large object types' tags,
+whose values are tags 20 and 21 (D3531): the value writer refuses
+either, SQLSTATE 22000, nothing written, and a value read with either
+fails the connection as a malformed message, as turborel-protocol's
+reader does.
+
 
 ---
 

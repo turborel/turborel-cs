@@ -69,7 +69,7 @@ internal abstract record Request
             return;
         }
 
-        if (attributes.Count > TailTags.MaxAttributes || !attributes.All(Bounded))
+        if (!AttributesBounded(attributes))
         {
             throw ConnectionFailure.Of(
                 $"{Sections.Tail} a message takes at most {TailTags.MaxAttributes} attributes, each name of 1 to "
@@ -84,6 +84,18 @@ internal abstract record Request
             w.WriteString(attribute.Value);
         }
     }
+
+    /// <summary>Whether <paramref name="attributes"/> are within the protocol's bounds: at most 32, each name of 1 to 64 bytes and each value of at most 1024 [PROTOCOL The tail].</summary>
+    /// <param name="attributes">The attributes.</param>
+    /// <returns>Whether they are.</returns>
+    internal static bool AttributesBounded(IReadOnlyList<KeyValuePair<string, string>> attributes) =>
+        attributes.Count <= TailTags.MaxAttributes && attributes.All(Bounded);
+
+    /// <summary>The refusal of <paramref name="whose"/> attributes past the protocol's bounds, in turborel-client's words.</summary>
+    /// <param name="whose">Whose they are, as <c>connection</c>.</param>
+    /// <returns>The message.</returns>
+    internal static string Unbounded(string whose) =>
+        $"[DESIGN] the {whose} attributes are past their bounds: at most {TailTags.MaxAttributes} of them, each name of 1 to {TailTags.MaxAttributeName} bytes and each value of at most {TailTags.MaxAttributeValue} bytes";
 
     private static bool Bounded(KeyValuePair<string, string> attribute)
     {

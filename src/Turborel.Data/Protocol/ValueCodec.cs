@@ -59,9 +59,29 @@ internal static class ValueCodec
             Tags.Json => ReadJson(r),
             Tags.Xml => new TurborelXml(r.ReadString()),
             Tags.Uuid => ReadUuid(r),
-            Tags.Clob or Tags.Blob => throw r.Corrupt(Sections.Values, "a large object's stored form is no value the protocol sends"),
+            // A large object's value is tag 20 or 21; 18 and 19 are types
+            // alone, so a value of either is malformed, as of any tag of no
+            // value, and fails the connection (P-TAG-18).
             _ => throw r.Malformed(Sections.Values, "no value has this tag"),
         };
+    }
+
+    /// <summary>
+    /// Writes a value's tag. Tags 18 and 19, the large object types', are
+    /// no value's: a large object's value is tag 20 or 21, so neither is ever
+    /// written [PROTOCOL Values].
+    /// </summary>
+    /// <param name="w">The writer.</param>
+    /// <param name="tag">The tag.</param>
+    /// <exception cref="TurborelException">SQLCODE -301, SQLSTATE 22000, of tag 18 or 19, nothing written.</exception>
+    internal static void WriteTag(WireWriter w, byte tag)
+    {
+        if (tag is Tags.Clob or Tags.Blob)
+        {
+            throw new TurborelException(UncarriedSqlCode, UncarriedSqlState, $"{Sections.Values} no value has tag {tag}, a large object type's: its value is tag 20 or 21");
+        }
+
+        w.WriteU8(tag);
     }
 
     /// <summary>Reads a row: a list of values [PROTOCOL Composite fields].</summary>
@@ -101,27 +121,27 @@ internal static class ValueCodec
         {
             case null:
             case DBNull:
-                w.WriteU8(Tags.Null);
+                WriteTag(w, Tags.Null);
                 break;
             case string s:
-                w.WriteU8(Tags.Character);
+                WriteTag(w, Tags.Character);
                 w.WriteString(s);
                 break;
             case TurborelDecimal d:
-                w.WriteU8(Tags.Exact);
+                WriteTag(w, Tags.Exact);
                 w.WriteI128(d.Units);
                 w.WriteU32(d.Scale);
                 break;
             case double x:
-                w.WriteU8(Tags.Approximate);
+                WriteTag(w, Tags.Approximate);
                 w.WriteU64(BitConverter.DoubleToUInt64Bits(x));
                 break;
             case bool truth:
-                w.WriteU8(Tags.Boolean);
+                WriteTag(w, Tags.Boolean);
                 w.WriteFlag(truth);
                 break;
             case byte[] bytes:
-                w.WriteU8(Tags.Binary);
+                WriteTag(w, Tags.Binary);
                 w.WriteBytes(bytes);
                 break;
             default:
@@ -138,12 +158,12 @@ internal static class ValueCodec
                 WriteDatetime(w, d);
                 break;
             case TurborelInterval i:
-                w.WriteU8(Tags.Interval);
+                WriteTag(w, Tags.Interval);
                 DataTypeCodec.WriteQualifier(w, i.Qualifier);
                 w.WriteI128(i.Units);
                 break;
             case TurborelDecFloat f:
-                w.WriteU8(Tags.DecFloat);
+                WriteTag(w, Tags.DecFloat);
                 w.WriteI128(f.Coefficient);
                 w.WriteI32(f.Exponent);
                 break;
@@ -173,7 +193,7 @@ internal static class ValueCodec
                 WriteTaggedList(w, Tags.Multiset, m.Elements);
                 break;
             case TurborelStructuredValue s:
-                w.WriteU8(Tags.Structured);
+                WriteTag(w, Tags.Structured);
                 w.WriteString(s.Schema);
                 w.WriteString(s.Name);
                 WriteList(w, s.Attributes);
@@ -189,21 +209,21 @@ internal static class ValueCodec
         switch (value)
         {
             case TurborelPluginValue p:
-                w.WriteU8(Tags.Plugin);
+                WriteTag(w, Tags.Plugin);
                 w.WriteString(p.TypeName);
                 w.WriteString(p.Text);
                 w.WriteBytes(p.Bytes.Span);
                 break;
             case TurborelReference reference:
-                w.WriteU8(Tags.Reference);
+                WriteTag(w, Tags.Reference);
                 w.WriteBytes(reference.Bytes.Span);
                 break;
             case TurborelJson json:
-                w.WriteU8(Tags.Json);
+                WriteTag(w, Tags.Json);
                 w.WriteBytes(json.Octets.Span);
                 break;
             case TurborelXml xml:
-                w.WriteU8(Tags.Xml);
+                WriteTag(w, Tags.Xml);
                 w.WriteString(xml.Text);
                 break;
             default:
@@ -218,7 +238,7 @@ internal static class ValueCodec
 
     private static void WriteTaggedList(WireWriter w, byte tag, IReadOnlyList<object?> values)
     {
-        w.WriteU8(tag);
+        WriteTag(w, tag);
         WriteList(w, values);
     }
 
@@ -237,7 +257,7 @@ internal static class ValueCodec
 
     private static void WriteDatetime(WireWriter w, TurborelDatetime d)
     {
-        w.WriteU8(d.Moment switch
+        WriteTag(w, d.Moment switch
         {
             DatetimeMoment.Date => Tags.Date,
             DatetimeMoment.Time => Tags.Time,
@@ -298,13 +318,13 @@ internal static class ValueCodec
     {
         if (l.Data is { } octets)
         {
-            w.WriteU8(Tags.LargeObjectWhole);
+            WriteTag(w, Tags.LargeObjectWhole);
             w.WriteU8((byte)l.Kind);
             w.WriteBytes(octets.Span);
             return;
         }
 
-        w.WriteU8(Tags.LargeObjectLocator);
+        WriteTag(w, Tags.LargeObjectLocator);
         w.WriteU8((byte)l.Kind);
         w.WriteU32(l.Locator);
         w.WriteU64(l.Octets);
@@ -341,7 +361,7 @@ internal static class ValueCodec
     {
         Span<byte> octets = stackalloc byte[UuidOctets];
         _ = g.TryWriteBytes(octets, bigEndian: true, out _);
-        w.WriteU8(Tags.Uuid);
+        WriteTag(w, Tags.Uuid);
         w.WriteBytes(octets);
     }
 

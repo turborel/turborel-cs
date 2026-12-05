@@ -5,8 +5,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Turborel.Data.Authentication;
+using Turborel.Data.Configuration;
 using Turborel.Data.Protocol;
+using Turborel.Data.Session;
 using Turborel.Data.Tests.Support;
+using Turborel.Data.Transport;
 using Turborel.Data.Types;
 using Xunit;
 
@@ -202,5 +207,29 @@ public sealed class RequestTests
         Wire.Fails(() => Wire.Encode(new Request.Query("Q", Ends: false, [new(string.Empty, "v")])), Sections.Tail);
         Wire.Fails(() => Wire.Encode(new Request.Query("Q", Ends: false, [new(new string('n', 65), "v")])), Sections.Tail);
         Wire.Fails(() => Wire.Encode(new Request.Query("Q", Ends: false, [new("n", new string('v', 1025))])), Sections.Tail);
+    }
+
+    /// <summary>
+    /// Connection attributes past the bounds refuse the connection, SQLSTATE
+    /// 08001, before any connection is made, as do settings whose
+    /// <c>application_name</c> is longer than 1024 bytes, before any host is
+    /// tried: the port reached here is one no server listens on, which a
+    /// connection would fail with 08006.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL The tail]")]
+    [Verifies("[CLIENT Connecting]")]
+    [Verifies("[DESIGN] D30")]
+    public async Task ConnectionAttributesPastTheBoundsAreRefusedBeforeConnecting()
+    {
+        var options = new ConnectOptions { Offer = Offer.Default.WithAttribute("n", new string('v', TailTags.MaxAttributeValue + 1)) };
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() =>
+            NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", 1), "ann", new TrustMechanism(), options, TestContext.Current.CancellationToken));
+        Assert.Equal(("08001", "[DESIGN] the connection attributes are past their bounds: at most 32 of them, each name of 1 to 64 bytes and each value of at most 1024 bytes"), (refused.SqlState, refused.Message));
+
+        ConnectionOptions named = new ConnectionOptions().Set(ConnectionOptions.User, "ann").Set(ConnectionOptions.Host, "127.0.0.1:1").Set(ConnectionOptions.TlsMode, "disable")
+            .Set(ConnectionOptions.Passfile, "/nonexistent").Set(ConnectionOptions.ApplicationName, new string('a', TailTags.MaxAttributeValue + 1));
+        Assert.Equal("08001", (await Assert.ThrowsAsync<TurborelException>(() => ConnectionSettings.ResolveIn(named, _ => null).ConnectAsync(TestContext.Current.CancellationToken))).SqlState);
     }
 }

@@ -46,6 +46,7 @@ internal static class Failover
     {
         // A local socket uses no TLS, so settings of local hosts alone trust
         // no authority, whatever the mode.
+        NativeConnection.RefuseUnbounded(OfferOf(settings));
         TlsOptions? tls = settings.Hosts.Any(h => h is TcpHost) ? TlsOf(settings) : null;
         long began = Stopwatch.GetTimestamp();
         TimeSpan wait = TimeSpan.Zero;

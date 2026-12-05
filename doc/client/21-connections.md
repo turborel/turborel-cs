@@ -228,7 +228,10 @@ byte for byte; `Compressed()` adds compression, which begins after Ready:
 a frame of `CompressFrom` bytes or more, its header included, 1024 unless
 set, goes compressed where it comes out shorter;
 `WithAttribute` adds a connection attribute, such as `Offer.Application`,
-which every server reads, granted or not. `Database` *(extension)* names
+which every server reads, granted or not. Attributes past the protocol's
+bounds, more than 32, a name empty or longer than 64 bytes, or a value
+longer than 1024, refuse the connection with SQLSTATE 08001 before any
+connection is made (RULES.md D30). `Database` *(extension)* names
 the database, of those the server serves, refused with 08004 before the
 user is proved if it serves none of the name; `Role` *(extension)* the
 role the session sets before its first statement, as SET ROLE of it
@@ -269,7 +272,9 @@ role `role` names, which `ResetAsync` sets again after. A refusal ends
 the connection; a SCRAM mechanism's keys are kept in its cache, as
 turborel-client keeps them. `SetQueryAttributes`, once
 `query-attributes` is granted, sets the attributes each later Query and
-Execute carries, read in SQL by QUERY_ATTRIBUTE; none, for none.
+Execute carries, read in SQL by QUERY_ATTRIBUTE; none, for none. Query
+attributes past the bounds are refused with SQLSTATE 08006 as the
+statement is sent, nothing sent and the connection kept.
 
 ### Timeouts
 
@@ -330,6 +335,7 @@ limit `within` gives.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 28000 | -919 | A password or SCRAM over plain TCP, unless SCRAM is asked in the clear; a SCRAM exchange refused; the server's refusal of the login |
+| 08001 | -919 | Connection attributes past the protocol's bounds, before any connection is made |
 | 08004 | -919 | The server refuses the protocol's version, or refuses before it reads Hello, as past its connections, its one Error read even where Hello could not be written; or refuses the login, or a `ChangeUserAsync`, as the database is opened again during it: connect again. Of a login, `IsTransient` is true, and several servers' connecting tries the next |
 | 08T01 | -919 | The server refuses the connection, not to be retried, while its database is held REFUSED: at login in place of Ready, or in reply to a session's next request. Given whole as the server told it; connecting to several servers ends at once, the next not tried, and `IsTransient` is false |
 | 08007 | -922 | A COMMIT in doubt: its outcome is unknown, the connection lost. Given whole to the program, which decides; the driver never sends the COMMIT again or replays the transaction, no host is tried for it, and `IsTransient` is false |
