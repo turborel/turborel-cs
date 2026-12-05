@@ -154,8 +154,17 @@ public sealed partial class NativeConnection
                     return;
                 case Reply.Error error:
                     // As turborel-client's change of user, the mechanism's
-                    // keys are kept: the refusal closes the connection.
-                    throw Failed(error.Failure);
+                    // keys are kept. The refusal, of any class, closes the
+                    // connection [PROTOCOL ChangeUser 'U']: it is lost, its
+                    // stream read to its end.
+                    TurborelException refused = error.Failure.ToException();
+                    if (!IsLost)
+                    {
+                        _ = Lose(refused);
+                        await EndOfStreamAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    throw refused;
                 default:
                     throw Lose(ConnectionFailure.Of("[DESIGN] the server sent no Ready"));
             }

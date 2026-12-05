@@ -207,6 +207,35 @@ public sealed class ControlTests
         Assert.Null(TurborelNotice.Of(new Reply.Notice("01000", "m", null)).Severity);
     }
 
+    /// <summary>
+    /// A ChangeUser the server refuses fails the connection, whatever its
+    /// class, 0P000 of a role not granted as 28000 of credentials refused:
+    /// the refusal given whole, the connection lost, its stream read to its
+    /// end (RULES.md D35).
+    /// </summary>
+    /// <param name="state">The refusal's SQLSTATE.</param>
+    /// <param name="code">Its SQLCODE.</param>
+    /// <returns>The task.</returns>
+    [Theory]
+    [Verifies("[PROTOCOL ChangeUser 'U']")]
+    [Verifies("[DESIGN] D35")]
+    [InlineData("0P000", -551)]
+    [InlineData("28000", -919)]
+    public async Task ARefusedChangeUserLosesTheConnection(string state, int code)
+    {
+        await using var server = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync(Capabilities.ChangeUser, Capabilities.Role);
+            _ = await peer.ExpectAsync(RequestKinds.ChangeUser);
+            await peer.WriteAsync('E', Replies.Error(code, state));
+        });
+        await using NativeConnection c = await ConnectAsync(server);
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => c.ChangeUserAsync("bob", new TrustMechanism(), "CLERK", TestContext.Current.CancellationToken));
+        Assert.Equal((code, state, true), (refused.SqlCode, refused.SqlState, c.IsLost));
+        Assert.Equal(state, (await Assert.ThrowsAsync<TurborelException>(() => c.QueryAsync("VALUES 1", TestContext.Current.CancellationToken))).SqlState);
+        await server.PlayedAsync();
+    }
+
     private static Task<NativeConnection> ConnectAsync(FakeServer server) =>
         NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", server.Port), "ann", new TrustMechanism(), Quick);
 

@@ -77,10 +77,11 @@ public sealed class LoginTests
         await server.PlayedAsync();
     }
 
-    /// <summary>A refusal at login is the server's failure, all of it, and the connection is lost.</summary>
+    /// <summary>A refusal at login is the server's failure, all of it, and the connection is lost; class 28 of SQLCODE -919 ends a connection, but 28T02.</summary>
     [Fact]
     [Verifies("[PROTOCOL Opening a connection]")]
     [Verifies("[PROTOCOL Error 'E']")]
+    [Verifies("[DESIGN] D35")]
     public async Task RefusalIsTheServersFailure()
     {
         var refusal = new Failure { SqlCode = -919, SqlState = "28000", Message = "the password is wrong", Diagnostics = new Diagnostics { Severity = "FATAL" } };
@@ -93,9 +94,13 @@ public sealed class LoginTests
         TurborelException failure = await Assert.ThrowsAsync<TurborelException>(
             () => NativeConnection.ConnectAsync(new TcpTarget("127.0.0.1", server.Port), "ann", new TrustMechanism(), Quick, TestContext.Current.CancellationToken));
         Assert.Equal((-919, "28000", "the password is wrong", "FATAL", false), (failure.SqlCode, failure.SqlState, failure.Message, failure.Severity, failure.TransactionActive));
+        // Class 28 of SQLCODE -919 ends the connection, but 28T02, which
+        // keeps it (RULES.md D35).
         Assert.True(refusal.EndsConnection);
-        Assert.False(new Failure { SqlCode = -919, SqlState = "08003" }.EndsConnection);
+        Assert.False(new Failure { SqlCode = -919, SqlState = "28T02" }.EndsConnection);
         Assert.False(new Failure { SqlCode = -104, SqlState = "28000" }.EndsConnection);
+        Assert.False(new Failure { SqlCode = -919, SqlState = "08003" }.EndsConnection);
+        Assert.True(new Failure { SqlCode = -919, SqlState = "08006" }.EndsConnection);
     }
 
     /// <summary>A server that sends no Ready, or answers late, loses the connection, saying so.</summary>

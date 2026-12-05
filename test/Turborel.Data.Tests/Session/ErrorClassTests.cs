@@ -4,7 +4,8 @@
 // server's TB910, TB912, TB914, TB915 and TB916, and class 25 given whole,
 // the connection kept, the transaction as the flag says; TBS01 and TBR04
 // the connection lost and its stream closed at once, the server serving
-// nothing more. None is sent again.
+// nothing more; 28T02, class 28 of SQLCODE -919, a statement's failure,
+// the connection kept. None is sent again.
 
 using System;
 using System.IO;
@@ -42,6 +43,10 @@ public sealed class ErrorClassTests
         // A backup's refusal of a change: SQLCODE -917, as TBS01 and TBR04,
         // but a healthy server, told by its SQLSTATE alone.
         ("25000", -917, true, true),
+
+        // A compute node's certificate bound to other ranges: class 28 of
+        // SQLCODE -919, a statement's failure, told by its SQLSTATE alone.
+        ("28T02", -919, true, true),
     ];
 
     /// <summary>
@@ -55,6 +60,7 @@ public sealed class ErrorClassTests
     [Verifies("[PROTOCOL Errors and notices]")]
     [Verifies("[PROTOCOL Error 'E']")]
     [Verifies("[DESIGN] D32")]
+    [Verifies("[DESIGN] D35")]
     public async Task FailuresButGoneOnesKeepTheConnection()
     {
         await using var server = FakeServer.Start(async peer =>
@@ -118,6 +124,36 @@ public sealed class ErrorClassTests
         await c.DisposeAsync();
         await server.PlayedAsync();
         Assert.Empty(after!);
+    }
+
+    /// <summary>
+    /// 28000 of SQLCODE -919 mid-session, a user dropped, loses the
+    /// connection, the server closing it, its stream read to its end; 28T02
+    /// of the same SQLCODE keeps it (RULES.md D35).
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[PROTOCOL Errors and notices]")]
+    [Verifies("[PROTOCOL Error 'E']")]
+    [Verifies("[DESIGN] D35")]
+    public async Task ADroppedUserLosesTheConnectionMidSession()
+    {
+        await using var server = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync();
+            _ = await peer.ExpectAsync(RequestKinds.Query);
+            await peer.WriteAsync('E', Replies.Error(-919, "28T02", active: false));
+            _ = await peer.ExpectAsync(RequestKinds.Query);
+            await peer.WriteAsync('E', Replies.Error(-919, "28000", active: false));
+        });
+        NativeConnection c = await ConnectAsync(server);
+        Assert.Equal("28T02", (await Assert.ThrowsAsync<TurborelException>(() => c.QueryAsync("SELECT 1", TestContext.Current.CancellationToken))).SqlState);
+        Assert.False(c.IsLost);
+        Assert.Equal("28000", (await Assert.ThrowsAsync<TurborelException>(() => c.QueryAsync("SELECT 1", TestContext.Current.CancellationToken))).SqlState);
+        Assert.True(c.IsLost);
+        Assert.Equal("28000", (await Assert.ThrowsAsync<TurborelException>(() => c.QueryAsync("SELECT 1", TestContext.Current.CancellationToken))).SqlState);
+        await c.DisposeAsync();
+        await server.PlayedAsync();
     }
 
     private static Task<NativeConnection> ConnectAsync(FakeServer server) =>
