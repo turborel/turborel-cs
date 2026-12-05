@@ -105,11 +105,6 @@ public sealed class Pipeline
     /// <exception cref="TurborelException">A connection failure, once the connection is lost: what the requests answered before it is not given; under skipping, the failure of undoing the requests after a failed one.</exception>
     public async Task<IReadOnlyList<Piped>> RunAsync(CancellationToken cancellationToken = default)
     {
-        foreach (Queued executed in _queued.Where(q => q.Kind == QueuedKind.Execute))
-        {
-            await _connection.CloseLeftOpenAsync(executed.Statement!.Number, 0, cancellationToken).ConfigureAwait(false);
-        }
-
         bool skip = OnError == PipelineOnError.Skip;
         bool began = _connection.InTransaction;
         List<Queued> sent = skip ? Guarded(_queued) : [.. _queued];

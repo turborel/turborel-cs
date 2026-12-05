@@ -75,7 +75,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D30 | What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds |
 | D31 | A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation |
 | D32 | A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone |
-| D33 | A cursor its transaction's end left open closed before its statement runs again |
+| D33 | A transaction's end closes its cursors; the statement runs again with no Close |
 | D34 | A wait a signal interrupts made again within its own deadline |
 | D35 | Class 28 of SQLCODE -919 ends the connection, but 28T02, which keeps it |
 
@@ -974,27 +974,19 @@ same. `Gone.Clear()` lets the program try such servers again once it
 knows they serve. turborel-client gives neither a meaning of its own.
 
 
-#### D33. A cursor its transaction's end left open closed before its statement runs again
+#### D33. A transaction's end closes its cursors; the statement runs again with no Close
 
-turborel's server keeps a cursor in the connection's table past the
-COMMIT or ROLLBACK that ended its transaction, a scrollable one, or a
-forward one with rows left that no Fetch reached after the end, so an
-Execute of its statement on the same cursor number fails with 24000,
-"the cursor is open", until a Close (turborel#119). A Fetch after the end
-is refused, 24000, and lets a forward cursor go. The connection notes
-each cursor `OpenCursorAsync` leaves with rows, and each
-`OpenScrollableAsync` opens, with the count of transactions ended at the
-time, and before an Execute of that statement and cursor number, by
-`ExecuteAsync`, `OpenCursorAsync`, `OpenScrollableAsync`, a reader or a
-pipeline, closes one opened in a transaction that has since ended; a
-Close the server answers 24000, of a cursor it let go, is passed over.
-A forward cursor whose rows ended, by its Execute or a Fetch, a Close,
-or a Deallocate of its statement forgets it. Within its own transaction
-nothing is closed, and the server's 24000 stands, as for any cursor
-open. ADO.NET's readers cannot outlast their transaction, as Commit and
-Rollback are refused while one is open, and a reader closed closes its
-cursor; `TurborelScrollableCursor` closes its own as it is disposed and
-never runs its statement again.
+A transaction's end closes every cursor opened in it, scrollable or not,
+whatever ends it: COMMIT, ROLLBACK, a request that ends it, an
+autocommit's end or a cursor's with `fetch-ends` (Turborel's RULES.md
+D3680). The protocol holds no cursor past a commit. A Fetch of a cursor
+so closed fails with 24000, saying it was closed as its transaction
+ended, and so does a Close of it, which the driver gives as the server
+sent it; an Execute of its statement opens it anew. So the driver keeps
+no note of the cursors a transaction opened and sends no Close of its
+own: the Close a program asks for is the only one. ADO.NET's readers
+cannot outlast their transaction, as Commit and Rollback are refused
+while one is open, and a reader closed closes its cursor.
 
 
 #### D34. A wait a signal interrupts made again within its own deadline

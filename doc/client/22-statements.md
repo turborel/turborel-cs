@@ -215,11 +215,11 @@ by the server, SQLSTATE 42000, the cursor left open. Without `scroll`,
 `OpenScrollableAsync`, and a move other than `Next`, are refused before
 anything is sent (RULES.md D31).
 
-The server keeps a cursor open past its transaction's end, a scrollable
-one or a forward one with rows left (turborel#119), so before a
-statement runs again on that cursor, by any method, the connection
-closes one its transaction's COMMIT or ROLLBACK left open, a Close
-refused as not open passed over (RULES.md D33).
+A transaction's end closes every cursor opened in it, scrollable or not,
+whatever ends it, as the protocol has no cursor held past a commit. A
+fetch of a cursor so closed, or `CloseCursorAsync` of it, fails with
+SQLSTATE 24000, and the statement runs again with no Close (RULES.md
+D33).
 
 ### What a completion tells
 

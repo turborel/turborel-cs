@@ -1,8 +1,8 @@
-// Cursors a transaction's end left open, against a real turboreld
-// (RULES.md R-TEST-8, D33, turborel#119) [PROTOCOL Execute 'E']: a forward
-// cursor with rows left across COMMIT or ROLLBACK, its statement opened or
-// executed again; one fetched after the end, which the server lets go; and
-// an ADO.NET reader left unread across Commit or Rollback, the command run
+// Cursors a transaction's end closes, against a real turboreld (RULES.md
+// R-TEST-8, D33) [PROTOCOL Execute 'E']: a forward or a scrollable cursor
+// open across COMMIT and ROLLBACK, its statement executed again with no
+// Close sent, and a Fetch of it after the end refused, 24000; and an
+// ADO.NET reader left unread across Commit or Rollback, the command run
 // again once it is closed.
 
 using System.Threading.Tasks;
@@ -18,16 +18,18 @@ namespace Turborel.Data.Tests.Live;
 public sealed class LeftOpenLiveTests(LiveServer server)
 {
     /// <summary>
-    /// A forward cursor with rows left, its transaction ended by COMMIT or
-    /// ROLLBACK, is opened and executed again; one fetched after the end,
-    /// refused 24000 as closed, is opened again too, its Close's 24000
-    /// passed over.
+    /// A transaction's end closes every cursor opened in it: a forward
+    /// cursor with rows left and a scrollable one, open across COMMIT and
+    /// then ROLLBACK, are opened again by an Execute of their statement with
+    /// no Close sent; a Fetch of one after the end is refused, 24000, saying
+    /// it was closed as its transaction ended.
     /// </summary>
     /// <returns>The task.</returns>
     [Fact]
     [Verifies("[PROTOCOL Execute 'E']")]
+    [Verifies("[PROTOCOL Fetch 'F']")]
     [Verifies("[DESIGN] D33")]
-    public async Task AForwardCursorsStatementRunsAgain()
+    public async Task ATransactionsEndClosesItsCursors()
     {
         server.Require();
         await using NativeConnection c = await Live.ConnectAsync();
@@ -35,24 +37,23 @@ public sealed class LeftOpenLiveTests(LiveServer server)
         _ = await c.DoneAsync($"CREATE TABLE {t} (N INTEGER)");
         _ = await c.DoneAsync($"INSERT INTO {t} VALUES (1), (2), (3)");
         _ = await c.DoneAsync("COMMIT");
-        PreparedStatement all = await c.PrepareAsync($"SELECT N FROM {t} ORDER BY N", TestContext.Current.CancellationToken);
+        PreparedStatement forward = await c.PrepareAsync($"SELECT N FROM {t} ORDER BY N", TestContext.Current.CancellationToken);
+        PreparedStatement scrolled = await c.PrepareAsync($"SELECT N FROM {t} ORDER BY N DESC", TestContext.Current.CancellationToken);
 
         foreach (string end in new[] { "COMMIT", "ROLLBACK" })
         {
-            Assert.True((await c.OpenCursorAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
+            Assert.True((await c.OpenCursorAsync(forward, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
+            Assert.True((await c.OpenScrollableAsync(scrolled, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
             _ = await c.DoneAsync(end);
-            Assert.Equal(3, Assert.IsType<RowsOutcome>(await c.ExecuteAsync(all, [], TestContext.Current.CancellationToken)).Rows.Count);
-            Assert.True((await c.OpenCursorAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
+            Assert.Single((await c.OpenCursorAsync(forward, [], 1, cancellationToken: TestContext.Current.CancellationToken)).Rows);
+            Assert.Equal(3, Assert.IsType<RowsOutcome>(await c.ExecuteAsync(scrolled, [], TestContext.Current.CancellationToken)).Rows.Count);
             _ = await c.DoneAsync(end);
-            Assert.True((await c.OpenCursorAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
-            await c.CloseCursorAsync(all, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        _ = await c.OpenCursorAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken);
+        _ = await c.OpenCursorAsync(forward, [], 1, cancellationToken: TestContext.Current.CancellationToken);
         _ = await c.DoneAsync("COMMIT");
-        Assert.Equal("24000", (await Assert.ThrowsAsync<TurborelException>(() => c.FetchAsync(all, 1, cancellationToken: TestContext.Current.CancellationToken))).SqlState);
-        Assert.True((await c.OpenCursorAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken)).More);
-        await c.CloseCursorAsync(all, cancellationToken: TestContext.Current.CancellationToken);
+        TurborelException closed = await Assert.ThrowsAsync<TurborelException>(() => c.FetchAsync(forward, 1, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(("24000", false), (closed.SqlState, c.IsLost));
         _ = await c.DoneAsync($"DROP TABLE {t} RESTRICT");
         _ = await c.DoneAsync("COMMIT");
     }

@@ -156,32 +156,6 @@ public sealed class ScrollLiveTests(LiveServer server)
         Assert.Equal(["2", "5", null, "5", "1", null, "1"], moved);
     }
 
-    /// <summary>
-    /// A scrollable cursor's statement runs again after COMMIT or ROLLBACK
-    /// ended the cursor's transaction: the server keeps the cursor in the
-    /// connection's table past the end (turborel#119), so the driver closes
-    /// it first, and the statement runs.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [Fact]
-    [Verifies("[PROTOCOL Execute 'E']")]
-    [Verifies("[DESIGN] D33")]
-    public async Task AStatementRunsAgainAfterItsCursorsTransactionEnds()
-    {
-        server.Require();
-        await using NativeConnection c = await Live.ConnectAsync();
-        string t = await FiveRowsAsync(c);
-        _ = await c.DoneAsync("COMMIT");
-        PreparedStatement all = await c.PrepareAsync($"SELECT N FROM {t} ORDER BY N", TestContext.Current.CancellationToken);
-        _ = await c.OpenScrollableAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken);
-        _ = await c.DoneAsync("COMMIT");
-        Assert.Equal(["1"], Texts(await c.OpenScrollableAsync(all, [], 1, cancellationToken: TestContext.Current.CancellationToken)));
-        _ = await c.DoneAsync("ROLLBACK");
-        Assert.Equal(5, Assert.IsType<RowsOutcome>(await c.ExecuteAsync(all, [], TestContext.Current.CancellationToken)).Rows.Count);
-        _ = await c.DoneAsync($"DROP TABLE {t} RESTRICT");
-        _ = await c.DoneAsync("COMMIT");
-    }
-
     // A table of five rows, N 1 to 5, in the connection's transaction.
     private static async Task<string> FiveRowsAsync(NativeConnection c)
     {
