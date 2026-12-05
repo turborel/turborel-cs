@@ -51,6 +51,13 @@ Bob, 4350.75; more: False
 
 A `decimal` becomes an exact number by `TurborelDecimal.FromDecimal`.
 
+A string value inserted or updated into a shorter column is cut to it,
+and the statement completes with the warning 01004. One compared with a
+column is compared whole, as the longest string of its kind, so a value
+longer than the column matches nothing the column holds and warns
+nothing. A string longer than the longest, 32767 characters or octets,
+is refused, SQLSTATE 07006.
+
 ## Several cursors, and describing again
 
 Once the server grants `cursors`, a statement has several cursors open

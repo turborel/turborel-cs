@@ -200,6 +200,7 @@ so each is told once.
 |---|---|---|
 | (the statement's) | | The server's failure of the statement, whole ([Errors](30-errors.md)) |
 | 07001 | -921 | The values are not one for each parameter |
+| 07006 | -921 | A string value longer than the longest of its kind, 32767 characters or octets, refused by the server, never cut |
 | 24000 | -501 | A cursor opened while open, fetched or closed while not open, or its statement deallocated while it is open |
 | 26000 | -921 | A statement that is no more, as after Reset or Deallocate |
 | 22000 | -301 | A value to send is of no type the protocol carries |

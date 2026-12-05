@@ -276,6 +276,34 @@ public sealed class PreparedLiveTests(LiveServer server)
         _ = await c.DoneAsync("ROLLBACK");
     }
 
+    /// <summary>
+    /// An UPDATE's <c>?</c> is cut to its column with 01004, as an INSERT's
+    /// is; a binary <c>?</c> compared with a column is compared whole,
+    /// finding nothing the column holds cut, and one longer than the longest
+    /// binary string, 32767 octets, is refused, 07006.
+    /// </summary>
+    [Fact]
+    [Verifies("[CLIENT Prepared statements]")]
+    public async Task UpdatesCutAndBinaryParametersAreComparedWhole()
+    {
+        server.Require();
+        await using NativeConnection c = await Live.ConnectAsync();
+        string t = Live.Table("WHOLE");
+        _ = await c.DoneAsync($"CREATE TABLE {t} (V VARCHAR(5), B VARBINARY(5))");
+        _ = await c.DoneAsync($"INSERT INTO {t} VALUES ('x', X'0102030405')");
+        PreparedStatement update = await c.PrepareAsync($"UPDATE {t} SET V = ?", TestContext.Current.CancellationToken);
+        Completed done = Assert.IsType<DoneOutcome>(await c.ExecuteAsync(update, ["abcdefgh"], TestContext.Current.CancellationToken)).Completion;
+        Assert.Equal(("01004", "01004"), (done.SqlState, c.Warning));
+        Assert.Equal([["abcde"]], (await c.RowsAsync($"SELECT V FROM {t}")).Select(Live.Texts));
+        PreparedStatement compared = await c.PrepareAsync($"SELECT V FROM {t} WHERE B = ?", TestContext.Current.CancellationToken);
+        Assert.Single(Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new byte[] { 1, 2, 3, 4, 5 }], TestContext.Current.CancellationToken)).Rows);
+        RowsOutcome longer = Assert.IsType<RowsOutcome>(await c.ExecuteAsync(compared, [new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }], TestContext.Current.CancellationToken));
+        Assert.Equal((0, (string?)null), (longer.Rows.Count, c.Warning));
+        TurborelException tooLong = await Assert.ThrowsAsync<TurborelException>(() => c.ExecuteAsync(compared, [new byte[32768]], TestContext.Current.CancellationToken));
+        Assert.Equal((-921, "07006"), (tooLong.SqlCode, tooLong.SqlState));
+        _ = await c.DoneAsync("ROLLBACK");
+    }
+
     /// <summary>A statement prepared under a number in use, with no cursor of it open, replaces the one of that number.</summary>
     [Fact]
     [Verifies("[PROTOCOL Prepare 'P']")]
