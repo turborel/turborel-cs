@@ -7,6 +7,7 @@
 // [PROTOCOL Describe 'Y'] and destroyed [PROTOCOL Deallocate 'D'].
 
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turborel.Data.Protocol;
@@ -108,6 +109,7 @@ public sealed partial class NativeConnection
     public async Task<Outcome> ExecuteAsync(PreparedStatement statement, IReadOnlyList<object?> values, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(statement);
+        await CloseLeftOpenAsync(statement.Number, 0, cancellationToken).ConfigureAwait(false);
         var request = new Request.Execute(new StatementCursor(statement.Number), values, 0, Autocommit, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ExecuteReplyAsync(statement, cancellationToken).ConfigureAwait(false);
@@ -138,6 +140,7 @@ public sealed partial class NativeConnection
         Misuse.ThrowIfNull(statement);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
+        await CloseLeftOpenAsync(statement.Number, cursor, cancellationToken).ConfigureAwait(false);
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
@@ -188,8 +191,10 @@ public sealed partial class NativeConnection
         Needs(Capabilities.Scroll);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
+        await CloseLeftOpenAsync(statement.Number, cursor, cancellationToken).ConfigureAwait(false);
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes) { Scroll = true };
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        _scrolled[(statement.Number, cursor)] = _transactionsEnded;
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
         return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
@@ -229,8 +234,31 @@ public sealed partial class NativeConnection
     {
         Misuse.ThrowIfNull(statement);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
+        _ = _scrolled.Remove((statement.Number, cursor));
         await SendAsync(new Request.Close(new StatementCursor(statement.Number, cursor)), cancellationToken).ConfigureAwait(false);
         _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Closes the scrollable cursor numbered <paramref name="cursor"/> of
+    /// statement <paramref name="statement"/> if one was opened in a
+    /// transaction that has since ended, before the statement runs again:
+    /// turborel's server keeps such a cursor in the connection's table past
+    /// its transaction's end, so an Execute of it would fail with 24000 until
+    /// it is closed (turborel#119, RULES.md D33).
+    /// </summary>
+    /// <param name="statement">The statement's number.</param>
+    /// <param name="cursor">The cursor's number.</param>
+    /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
+    /// <returns>The task.</returns>
+    internal async Task CloseLeftOpenAsync(uint statement, uint cursor, CancellationToken cancellationToken)
+    {
+        if (_scrolled.TryGetValue((statement, cursor), out ulong opened) && opened != _transactionsEnded)
+        {
+            _ = _scrolled.Remove((statement, cursor));
+            await SendAsync(new Request.Close(new StatementCursor(statement, cursor)), cancellationToken).ConfigureAwait(false);
+            _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Describes <paramref name="statement"/> again: its parameters' types and its columns, as they are now.</summary>
@@ -275,6 +303,11 @@ public sealed partial class NativeConnection
     public async Task DeallocateAsync(PreparedStatement statement, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(statement);
+        foreach ((uint Statement, uint Cursor) scrolled in _scrolled.Keys.Where(k => k.Statement == statement.Number).ToArray())
+        {
+            _ = _scrolled.Remove(scrolled);
+        }
+
         await SendAsync(new Request.Deallocate(statement.Number), cancellationToken).ConfigureAwait(false);
         _ = await CompletionAsync(cancellationToken).ConfigureAwait(false);
     }

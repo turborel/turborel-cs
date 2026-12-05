@@ -26,6 +26,14 @@ public sealed partial class NativeConnection : IAsyncDisposable
     private readonly Told _told = new();
     private TurborelException? _lost;
 
+    // How many transactions have ended on the session, so a scrollable
+    // cursor opened in one that has ended is known as left open (D33).
+    private ulong _transactionsEnded;
+
+    // Each scrollable cursor opened and not closed, of its statement and
+    // number, with the count of transactions ended as it was opened.
+    private readonly Dictionary<(uint Statement, uint Cursor), ulong> _scrolled = [];
+
     private NativeConnection(Stream stream, Target? target, bool bounded, bool settable = true)
     {
         _stream = stream;
@@ -53,7 +61,19 @@ public sealed partial class NativeConnection : IAsyncDisposable
     public bool IsLost => _lost is not null;
 
     /// <summary>Gets a value indicating whether the session's transaction is active, as the server said after the last statement.</summary>
-    public bool InTransaction { get; private set; }
+    public bool InTransaction
+    {
+        get;
+        private set
+        {
+            if (field && !value)
+            {
+                _transactionsEnded++;
+            }
+
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether each statement is its own

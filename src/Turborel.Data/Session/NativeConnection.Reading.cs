@@ -59,10 +59,11 @@ public sealed partial class NativeConnection
     /// <param name="rows">The most rows sent now.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>The task.</returns>
-    internal Task BeginCursorAsync(PreparedStatement statement, IReadOnlyList<object?> values, uint rows, CancellationToken cancellationToken)
+    internal async Task BeginCursorAsync(PreparedStatement statement, IReadOnlyList<object?> values, uint rows, CancellationToken cancellationToken)
     {
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
-        return SendAsync(new Request.Execute(new StatementCursor(statement.Number), values, rows, ends, _told.Attributes), cancellationToken);
+        await CloseLeftOpenAsync(statement.Number, 0, cancellationToken).ConfigureAwait(false);
+        await SendAsync(new Request.Execute(new StatementCursor(statement.Number), values, rows, ends, _told.Attributes), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends a Fetch of a cursor's next rows, to be read by <see cref="NextRowsAsync"/>.</summary>

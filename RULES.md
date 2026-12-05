@@ -75,6 +75,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D30 | What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds |
 | D31 | A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation |
 | D32 | A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone |
+| D33 | A scrollable cursor its transaction's end left open closed before its statement runs again |
 
 ---
 
@@ -961,6 +962,24 @@ and each round of the hosts passes it as it passes one unreachable,
 never connecting to it again on its own; a failure at login does the
 same. `Gone.Clear()` lets the program try such servers again once it
 knows they serve. turborel-client gives neither a meaning of its own.
+
+
+#### D33. A scrollable cursor its transaction's end left open closed before its statement runs again
+
+turborel's server closes a protocol cursor as its transaction ends, a
+Fetch of it then refused with 24000, but keeps a scrollable one in the
+connection's table, so an Execute of its statement on the same cursor
+number fails with 24000, "the cursor is open", until a Close
+(turborel#119). A forward cursor is not kept so. The connection notes
+each scrollable cursor it opens with the count of transactions ended at
+the time, and before an Execute of that statement and cursor number, by
+`ExecuteAsync`, `OpenCursorAsync`, `OpenScrollableAsync`, a reader or a
+pipeline, closes one opened in a transaction that has since ended. A
+Close of it, or a Deallocate of its statement, forgets it. Within its
+own transaction nothing is closed, and the server's 24000 stands, as
+for any cursor open. `TurborelScrollableCursor` closes its own cursor as
+it is disposed and never runs its statement again, so it needs nothing
+more.
 
 ---
 
