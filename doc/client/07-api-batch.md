@@ -46,7 +46,9 @@ run. Once it runs, the batch stops at its first failure: a savepoint is set befo
 statement but the first, the statements after the one that failed are
 undone or never sent, and its failure is thrown, those before it kept.
 Its statements are of one transaction; outside a transaction of the
-connection's, it is committed as the batch ends.
+connection's, it is committed as the batch ends. ADO.NET's `DbBatch`
+reads its results forward only, so a query read either way runs as a
+command's scrollable cursor ([TurborelCommand](03-api-command.md)).
 
 `ExecuteReaderAsync` runs the batch and gives a reader of each
 statement's result in turn, by `NextResult`: a query's rows, or another

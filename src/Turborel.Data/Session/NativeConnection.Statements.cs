@@ -141,7 +141,7 @@ public sealed partial class NativeConnection
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
-        return new Batch(fetched, more);
+        return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
 
     /// <summary>Reads at most <paramref name="rows"/> more rows of the cursor numbered <paramref name="cursor"/> of <paramref name="statement"/>, all if 0.</summary>
@@ -157,7 +157,66 @@ public sealed partial class NativeConnection
         NeedsUnless(cursor == 0, Capabilities.Cursors);
         await SendAsync(new Request.Fetch(new StatementCursor(statement.Number, cursor), rows), cancellationToken).ConfigureAwait(false);
         (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
-        return new Batch(fetched, more);
+        return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
+    }
+
+    /// <summary>
+    /// Opens the cursor numbered <paramref name="cursor"/> of
+    /// <paramref name="statement"/>, a query, scrollable, with
+    /// <paramref name="values"/>, granted <c>scroll</c>: at most
+    /// <paramref name="rows"/> of its first rows, all if 0 (an extension). It
+    /// is read-only, and stays open past its last row, until
+    /// <see cref="CloseCursorAsync"/> or its transaction's end; under
+    /// <see cref="Autocommit"/> with <c>fetch-ends</c>, its transaction ends
+    /// at its close alone [PROTOCOL Execute 'E'].
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="values">One value for each parameter.</param>
+    /// <param name="rows">The most rows sent now; 0 for all.</param>
+    /// <param name="cursor">The cursor's number: 0, or another once <c>cursors</c> is granted.</param>
+    /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
+    /// <returns>The first rows, and whether the last move found a row.</returns>
+    /// <exception cref="TurborelException">Those of <see cref="OpenCursorAsync"/>; a connection failure, before anything is sent, without <c>scroll</c>.</exception>
+    public async Task<Batch> OpenScrollableAsync(
+        PreparedStatement statement,
+        IReadOnlyList<object?> values,
+        uint rows,
+        uint cursor = 0,
+        CancellationToken cancellationToken = default)
+    {
+        Misuse.ThrowIfNull(statement);
+        Needs(Capabilities.Scroll);
+        NeedsUnless(cursor == 0, Capabilities.Cursors);
+        bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
+        var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes) { Scroll = true };
+        await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
+        return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
+    }
+
+    /// <summary>
+    /// Moves the scrollable cursor numbered <paramref name="cursor"/> of
+    /// <paramref name="statement"/> by <paramref name="move"/>, then reads at
+    /// most <paramref name="rows"/> rows, all if 0: the row moved to first,
+    /// each after it the next (an extension). A move before the first row or
+    /// after the last finds none, the cursor left there and open; a fetch
+    /// that fails leaves it where it was [PROTOCOL Fetch 'F'].
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="move">How the cursor moves first; <see cref="Orientation.Next"/> moves as <see cref="FetchAsync"/> does.</param>
+    /// <param name="rows">The most rows sent; 0 for all.</param>
+    /// <param name="cursor">The cursor's number.</param>
+    /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
+    /// <returns>The rows, and whether the last move found a row.</returns>
+    /// <exception cref="TurborelException">The server's: SQLSTATE 24000 if the cursor is not open; 42000 if it is not scrollable, the cursor left open as it was; a connection failure, before anything is sent, of a move but NEXT without <c>scroll</c>.</exception>
+    public async Task<Batch> FetchScrolledAsync(PreparedStatement statement, Orientation move, uint rows, uint cursor = 0, CancellationToken cancellationToken = default)
+    {
+        Misuse.ThrowIfNull(statement);
+        NeedsUnless(move.Kind == OrientationKind.Next, Capabilities.Scroll);
+        NeedsUnless(cursor == 0, Capabilities.Cursors);
+        await SendAsync(new Request.Fetch(new StatementCursor(statement.Number, cursor), rows) { Move = move }, cancellationToken).ConfigureAwait(false);
+        (IReadOnlyList<IReadOnlyList<object?>> fetched, bool more) = await RowsAsync(cancellationToken).ConfigureAwait(false);
+        return new Batch(fetched, more) { Completion = more ? null : _told.Completed };
     }
 
     /// <summary>Closes the cursor numbered <paramref name="cursor"/> of <paramref name="statement"/>.</summary>

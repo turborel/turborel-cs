@@ -11,7 +11,7 @@ protocol, `doc/client/05-protocol.md`; the client library,
 `doc/client/03-library.md`; and its settings, pipelines and pools,
 `doc/client/04-library-connections.md`. Each section here is one of
 theirs, and each row cites its heading as the tests cite it (RULES.md
-D6). The headings are those of Turborel's main at 41a79d2e. Last come
+D6). The headings are those of Turborel's main at 6ed0dbdf. Last come
 the rows of this driver's standard API (RULES.md D2).
 
 **Done** means the driver's code for the row exists and is tested by
@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 300 |
-| The client library | 108 |
+| The protocol | 307 |
+| The client library | 109 |
 | Settings, pipelines and pools | 91 |
-| All but the standard API | 499 |
+| All but the standard API | 507 |
 
 ---
 
@@ -269,6 +269,8 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-TAIL-19 | 19 declared: a count `u32`, then each column's type name and its type as SQL writes it, strings, on Prepared and Description | `[PROTOCOL The tail]` | done |
 | P-TAIL-21 | 21 database, a string, on Hello | `[PROTOCOL The tail]` | done |
 | P-TAIL-22 | 22 role, a string, on Hello and ChangeUser | `[PROTOCOL The tail]` | done |
+| P-TAIL-23 | 23 scroll, nothing, on Execute | `[PROTOCOL The tail]` | done |
+| P-TAIL-24 | 24 orientation, a byte, then of 4 and 5 an `i64 as u64`, on Fetch | `[PROTOCOL The tail]` | done |
 | P-TAIL-100 | Tags in increasing order; a tag the message does not take, or one not past the last, fails the connection | `[PROTOCOL The tail]` | done |
 | P-TAIL-101 | A field written only where its capability was granted; a message with an empty tail is its first form exactly | `[PROTOCOL The tail]` | done |
 | P-TAIL-102 | At most 32 attributes, a name of 1 to 64 bytes, a value of at most 1024; more fails the connection | `[PROTOCOL The tail]` | done |
@@ -330,6 +332,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-CAP-23 | `columns` *(extension)*: the request CopyColumns, a copy's rows by column as text, with `copy` | `[PROTOCOL Capabilities]` | done |
 | P-CAP-24 | `database` *(extension)*: asked to say Hello names its database, tag 21, which every server of the release reads, granted or not | `[PROTOCOL Capabilities]` | done |
 | P-CAP-25 | `role` *(extension)*: asked to say Hello and ChangeUser name the role the session sets, tag 22, which every server of the release reads, granted or not | `[PROTOCOL Capabilities]` | done |
+| P-CAP-26 | `scroll` *(extension)*: a query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24 | `[PROTOCOL Capabilities]` | done |
 
 ### The end of a connection
 
@@ -390,6 +393,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-EXEC-3 | `ends` as a Query's; a cursor left open keeps the transaction, ended with it under `fetch-ends` | `[PROTOCOL Execute 'E']` | done |
 | P-EXEC-4 | Cursor 0 unless tag 3 names another, with `cursors`; one already open fails (SQLSTATE 24000) | `[PROTOCOL Execute 'E']` | done |
 | P-EXEC-5 | A CALL with a `?` for an OUT or INOUT parameter first sends one Rows reply of one row, of the columns Prepared gave, each such parameter's value once the procedure ran | `[PROTOCOL Execute 'E']` | done |
+| P-SCROLL-1 | With `scroll`, Execute's tag 23 opens a query's cursor scrollable: read-only, its first rows sent as any cursor's, open past its last row until Close or the transaction's end; tag 23 of a statement not a query left aside; with `fetch-ends`, an Execute that ends the transaction ends it at the cursor's Close alone | `[PROTOCOL Execute 'E']` | done |
 
 ### Fetch 'F'
 
@@ -397,6 +401,9 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 |---|---|---|---|
 | P-FETCH-1 | Fetch: statement, rows, tail 3 cursor; Suspended if more, else Complete | `[PROTOCOL Fetch 'F']` | done |
 | P-FETCH-2 | A cursor not open fails (SQLSTATE 24000) | `[PROTOCOL Fetch 'F']` | done |
+| P-SCROLL-2 | With `scroll`, Fetch's tag 24 moves a scrollable cursor first by its orientation, 1 PRIOR, 2 FIRST, 3 LAST, 4 ABSOLUTE J, 5 RELATIVE J (J negative counting from the last, or back), and the row moved to is the first sent; a Fetch without tag 24 moves NEXT | `[PROTOCOL Fetch 'F']` | done |
+| P-SCROLL-3 | A move before the first row or after the last finds none, the cursor left there and open, answered by Complete, of no data (SQLSTATE 02000) if no row was sent; Suspended says the last move found a row; a failed Fetch leaves the cursor where it was | `[PROTOCOL Fetch 'F']` | done |
+| P-SCROLL-4 | A scrollable cursor's Complete counts and times its own Fetch alone; tag 24 of a cursor not scrollable fails (SQLSTATE 42000), the cursor left open as it was; the sample frames execute-scroll, fetch-prior and fetch-absolute encoded byte for byte | `[PROTOCOL Fetch 'F']` | done |
 
 ### Close 'C'
 
@@ -700,6 +707,7 @@ From `doc/client/03-library.md`, The Client Library.
 | C-PREP-7 | A column's declared type, its name and as SQL writes it, granted `declared-types`, which connecting asks for; the type written gives the declared type where told, else the type its tag says | `[CLIENT Prepared statements]` | done |
 | C-PREP-8 | A prepared CALL's parameters each with its mode (IN, INOUT, OUT) and ordinal position, granted `parameter-modes`, which connecting asks for; an OUT parameter is described, given no value, and read back from the CALL's result | `[CLIENT Prepared statements]` | done |
 | C-PREP-9 | A string parameter compared with a column is never cut to the column's length (an over-long one matches nothing and warns nothing); one longer than the longest of its kind, 32767 characters or octets, is refused with SQLSTATE 07006; an INSERT or UPDATE into a shorter column still cuts it with 01004 | `[CLIENT Prepared statements]` | done |
+| C-SCROLL-1 | A prepared query's cursor opened scrollable and moved Next, Prior, First, Last, Absolute(j) and Relative(j), the row moved to given first; a move off either end gives none and leaves the cursor open until it is closed | `[CLIENT Prepared statements]` | done |
 
 ### Debugging routines
 
@@ -860,7 +868,6 @@ From `doc/client/04-library-connections.md`, Connection Settings, Pipelines and 
 | C-OPT-24 | `database`: the database of those the server serves, an identifier *(extension)*; none, the server's default | `[CLIENT Where settings come from]` | done |
 | C-OPT-25 | `role`: the role the session sets as it signs in, as SET ROLE of it would *(extension)*; none, the user's default role | `[CLIENT Where settings come from]` | done |
 | C-OPT-26 | TURBOREL_DATABASE and TURBOREL_ROLE | `[CLIENT Where settings come from]` | done |
-| C-OPT-27 | A connection refused by the default `verify-full` (no authority trusted, a certificate not of the server's name, or a server offering no TLS) says why and what to do: trust the authority by `tls_roots`, or name a weaker mode knowingly | `[CLIENT TLS by mode]` | done |
 
 ### The connection URI
 
@@ -914,6 +921,7 @@ From `doc/client/04-library-connections.md`, Connection Settings, Pipelines and 
 | C-TLS-6 | No TLS over a Unix socket or a named pipe | `[CLIENT TLS by mode]` | done |
 | C-TLS-7 | `channel_binding` `disable` and `prefer` | `[CLIENT TLS by mode]` | done |
 | C-TLS-8 | `channel_binding` `require`, refusing before any connection settings that cannot bind (SQLSTATE 28000) | `[CLIENT TLS by mode]` | done |
+| C-OPT-27 | A connection refused by the default `verify-full` (no authority trusted, a certificate not of the server's name, or a server offering no TLS) says why and what to do: trust the authority by `tls_roots`, or name a weaker mode knowingly | `[CLIENT TLS by mode]` | done |
 
 ### Pipelines
 

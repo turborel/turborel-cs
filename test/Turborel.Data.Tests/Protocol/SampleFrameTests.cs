@@ -1,4 +1,4 @@
-// Every sample frame of The Native Protocol at 41a79d2e (RULES.md D21):
+// Every sample frame of The Native Protocol at 6ed0dbdf (RULES.md D21):
 // the file read as its page lays it out; each client frame the driver
 // sends encoded byte for byte; each server frame decoded to what its
 // meaning says, its capabilities granted; each compressed one inflated to
@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using Turborel.Data.Debugging;
 using Turborel.Data.Protocol;
+using Turborel.Data.Session;
 using Turborel.Data.Tests.Support;
 using Turborel.Data.Types;
 using Xunit;
@@ -44,6 +45,9 @@ public sealed class SampleFrameTests
         ["execute-cursor"] = new Request.Execute(new(1, 7), [], 0, true, [new("a", "b")]),
         ["fetch"] = new Request.Fetch(new(1), 100),
         ["fetch-cursor"] = new Request.Fetch(new(1, 7), uint.MaxValue),
+        ["execute-scroll"] = new Request.Execute(new(1), [], 10, false, NoAttributes) { Scroll = true },
+        ["fetch-prior"] = new Request.Fetch(new(1), 1) { Move = Orientation.Prior },
+        ["fetch-absolute"] = new Request.Fetch(new(1), 1) { Move = Orientation.Absolute(-2) },
         ["close"] = new Request.Close(new(1)),
         ["close-cursor"] = new Request.Close(new(1, 7)),
         ["deallocate"] = new Request.Deallocate(uint.MaxValue),
@@ -89,12 +93,12 @@ public sealed class SampleFrameTests
     [Verifies("[PROTOCOL Frames]")]
     public void TheFileIsReadAsItsPageLaysItOut()
     {
-        Assert.Equal(173, SampleFrame.All.Count);
+        Assert.Equal(176, SampleFrame.All.Count);
         Assert.Equal(SampleFrame.All.Count, SampleFrame.All.Select(f => f.Name).Distinct().Count());
         Assert.All(SampleFrame.All, f => Assert.Contains(f.Direction, (string[])["client", "server"]));
         Assert.All(SampleFrame.All, f => Assert.Equal((uint)f.Body.Length, BitConverter.ToUInt32(f.Frame, 1)));
         Assert.All(SampleFrame.All.SelectMany(f => f.Needs), need => Assert.Contains(need, Capabilities.All));
-        Assert.Equal(52, SampleFrame.All.Count(f => f.Direction == "client"));
+        Assert.Equal(55, SampleFrame.All.Count(f => f.Direction == "client"));
         Assert.Throws<FormatException>(() => SampleFrame.Read("client\tx\t-\tzz\tbad\n"));
     }
 
@@ -105,6 +109,8 @@ public sealed class SampleFrameTests
     [Verifies("[PROTOCOL Requests]")]
     [Verifies("[PROTOCOL Debug 'V']")]
     [Verifies("[PROTOCOL CopyColumns 'O']")]
+    [Verifies("[PROTOCOL Execute 'E']")]
+    [Verifies("[PROTOCOL Fetch 'F']")]
     [MemberData(nameof(ClientFrames))]
     public void ClientFramesAreEncodedByteForByte(string name)
     {

@@ -73,6 +73,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D28 | TLS verify-full by default, a channel binding required over TLS it verifies, each refusal saying what to do |
 | D29 | A round of the hosts made again while one refuses as its database is opened again, 08T02 |
 | D30 | What is sent kept within the protocol: no value of tag 18 or 19, attributes within their bounds |
+| D31 | A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation |
 
 ---
 
@@ -707,7 +708,7 @@ it.
 Turborel keeps sample frames of every request and reply beside The Native
 Protocol, `doc/client/05-protocol-frames.tsv`. The driver's tests read a
 copy of it, `test/Turborel.Data.Tests/Fixtures/05-protocol-frames.tsv`,
-taken at the commit CONFORMANCE.md pins its headings at, 41a79d2e, rather
+taken at the commit CONFORMANCE.md pins its headings at, 6ed0dbdf, rather
 than Turborel's own, so a run is the same wherever it is made and needs
 no checkout of Turborel. Every server frame of it is decoded, every client
 frame the driver sends encoded byte for byte, and each compressed one
@@ -908,6 +909,31 @@ whose values are tags 20 and 21 (D3531): the value writer refuses
 either, SQLSTATE 22000, nothing written, and a value read with either
 fails the connection as a malformed message, as turborel-protocol's
 reader does.
+
+
+#### D31. A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation
+
+The capability `scroll` (D3533) opens a prepared query's cursor
+scrollable by Execute's tail tag 23, and a Fetch's tail tag 24 moves it
+first by its orientation, 1 PRIOR, 2 FIRST, 3 LAST, 4 ABSOLUTE J or 5
+RELATIVE J, J an `i64`. Connecting asks for `scroll` with every
+capability but compression. `NativeConnection.OpenScrollableAsync` and
+`FetchScrolledAsync` give the protocol's form, an `Orientation` naming
+the move; neither tag is written unless `scroll` is granted, a method
+that needs it refused before anything is sent, and a Fetch that moves
+NEXT writes no tag 24, as the protocol's first form. ADO.NET has no
+scrollable reader, so `TurborelCommand.ExecuteScrollableAsync` gives a
+`TurborelScrollableCursor` of the command's query, moved a row at a time
+by `NextAsync`, `PriorAsync`, `FirstAsync`, `LastAsync`, `AbsoluteAsync`
+and `RelativeAsync`, each giving the row moved to or none. A server that
+does not grant `scroll` is read whole and the cursor moved among the
+rows held, by the same rules: a move before the first row or after the
+last gives none and leaves the cursor there. `ExecuteScrollable` and the
+cursor's `Next`, `Prior`, `First`, `Last`, `Absolute`, `Relative`, `Move`
+and `Dispose` wait on the same tasks, as ADO.NET's synchronous members
+do (D15). ADO.NET's `DbDataReader` and `DbBatch` read forward only, with
+no form for another move, so their pages point to the cursor.
+Forward-only cursors stay the default.
 
 
 ---

@@ -1,5 +1,5 @@
 // The headings a citation may name (RULES.md D6, R-TRACE-2), copied from
-// Turborel's documents at the commit CONFORMANCE.md names, 41a79d2e, each
+// Turborel's documents at the commit CONFORMANCE.md names, 6ed0dbdf, each
 // page's title among them, so a citation names a section that exists. A
 // change of those documents' headings changes these with it.
 
@@ -114,6 +114,7 @@ internal static class Citations
         "Pipelines",
         "Pools",
         "The SCRAM key cache",
+        "Transactions over ranges",
         "See also",
     }.ToFrozenSet();
 }

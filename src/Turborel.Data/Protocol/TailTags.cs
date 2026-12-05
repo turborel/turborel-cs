@@ -73,6 +73,12 @@ internal static class TailTags
     /// <summary>Role: a string, the role the session sets as it begins; of Hello and ChangeUser [PROTOCOL Hello 'H'].</summary>
     internal const byte Role = 22;
 
+    /// <summary>Scroll: nothing; an Execute opening a query's cursor scrollable, with <c>scroll</c> (an extension).</summary>
+    internal const byte Scroll = 23;
+
+    /// <summary>Orientation: a byte, then of ABSOLUTE and RELATIVE an <c>i64</c>; a Fetch moving a scrollable cursor, with <c>scroll</c> (an extension).</summary>
+    internal const byte Orientation = 24;
+
     /// <summary>The most attributes a message takes [PROTOCOL The tail].</summary>
     internal const int MaxAttributes = 32;
 

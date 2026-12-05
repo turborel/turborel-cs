@@ -195,6 +195,44 @@ public sealed class TurborelCommand : DbCommand
         }
     }
 
+    /// <summary>
+    /// Runs the command's query and gives its rows through a cursor that
+    /// moves either way, before its first row (RULES.md D31). Granted
+    /// <c>scroll</c>, the server's cursor moves; otherwise the rows are read
+    /// whole and the cursor moves among them. Disposing it closes the cursor
+    /// and destroys the statement it prepared. Forward-only readers stay the
+    /// default.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait, losing the connection.</param>
+    /// <returns>The cursor.</returns>
+    /// <exception cref="TurborelException">The statement's failure; SQLSTATE TB910 for a command not ready to run, of no connection, or of a statement that is no query.</exception>
+    public async Task<TurborelScrollableCursor> ExecuteScrollableAsync(CancellationToken cancellationToken = default)
+    {
+        NativeConnection native = Ready(Connection ?? throw Misuse.Of("[DESIGN] a scrollable cursor needs the command's connection"));
+        if (CommandType != CommandType.Text)
+        {
+            throw Misuse.Of($"[DESIGN] a command of turborel's is a statement's text, not {CommandType}");
+        }
+
+        await DropStaleAsync(native, cancellationToken).ConfigureAwait(false);
+        PreparedStatement statement = await native.PrepareAsync(CommandText, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return statement.Columns.Count == 0
+                ? throw Misuse.Of("[DESIGN] a scrollable cursor is of a query, and the statement has no columns")
+                : await TurborelScrollableCursor.OpenAsync(native, statement, Parameters.Values(statement), cancellationToken).ConfigureAwait(false);
+        }
+        catch (TurborelException) when (!native.IsLost)
+        {
+            await native.DeallocateAsync(statement, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Runs the command's query and gives its rows through a cursor that moves either way, waiting as <see cref="ExecuteScrollableAsync"/> does.</summary>
+    /// <returns>The cursor.</returns>
+    public TurborelScrollableCursor ExecuteScrollable() => ExecuteScrollableAsync(CancellationToken.None).GetAwaiter().GetResult();
+
     /// <summary>Gets or sets the data source a command made by it opens its connection from, as it runs with no connection.</summary>
     internal TurborelDataSource? Source { get; set; }
 

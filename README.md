@@ -21,12 +21,13 @@ system. It connects a C# program to a Turborel server,
 protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md),
 version 1, which it speaks itself, in C#, with no native code and no dependency beyond .NET's own libraries.
 
-Its standard interface is ADO.NET, async first: `TurborelDataSource`, `TurborelConnection`, `TurborelCommand`, `TurborelDataReader` and `TurborelFactory`. Beneath it is a low-level
+Its standard interface is ADO.NET, async first: `TurborelDataSource`, `TurborelConnection`, `TurborelCommand`, `TurborelDataReader` and `TurborelFactory`, and *(extension)* a command's scrollable cursor, `TurborelScrollableCursor`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
 (1.3 alone by default, a client certificate from files or held in
 memory),
 SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
+scrollable ones *(extension)* among them,
 a CALL's IN, OUT and INOUT parameters, large objects, bulk copy (by
 column where the server grants it), import
 and export, settings from a URI, the environment and service and

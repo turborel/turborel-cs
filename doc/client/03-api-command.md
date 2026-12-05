@@ -31,9 +31,27 @@ public sealed class TurborelCommand : DbCommand
     public override Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken);
     public new Task<TurborelDataReader> ExecuteReaderAsync(CommandBehavior behavior = CommandBehavior.Default,
         CancellationToken cancellationToken = default);
+    public Task<TurborelScrollableCursor> ExecuteScrollableAsync(CancellationToken cancellationToken = default);
+    public TurborelScrollableCursor ExecuteScrollable();
     public override void Cancel();
 
-    // Prepare, DeriveParameters, ExecuteNonQuery, ExecuteScalar and ExecuteReader wait on the same tasks.
+    // Prepare, DeriveParameters, ExecuteNonQuery, ExecuteScalar, ExecuteReader and ExecuteScrollable wait on the same tasks.
+}
+
+public sealed class TurborelScrollableCursor : IAsyncDisposable, IDisposable
+{
+    public IReadOnlyList<Column> Columns { get; }
+    public bool IsServerCursor { get; }
+    public Task<IReadOnlyList<object?>?> NextAsync(CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> PriorAsync(CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> FirstAsync(CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> LastAsync(CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> AbsoluteAsync(long row, CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> RelativeAsync(long rows, CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<object?>?> MoveAsync(Orientation move, CancellationToken cancellationToken = default);
+    public ValueTask DisposeAsync();
+
+    // Next, Prior, First, Last, Absolute, Relative, Move and Dispose wait on the same tasks.
 }
 ```
 
@@ -60,7 +78,20 @@ fails after a batch has gone fails as the reader reads.
 
 `ExecuteReaderAsync` gives a reader of the statement's rows as they come
 ([TurborelDataReader](04-api-data-reader.md));
-`CommandBehavior.CloseConnection` closes the connection with it.
+`CommandBehavior.CloseConnection` closes the connection with it. A
+reader reads forward only, as ADO.NET's readers do.
+
+`ExecuteScrollableAsync` gives the rows of the command's query through a
+cursor that moves either way *(extension)*, on the command's own
+connection. It starts before the first row. `NextAsync`, `PriorAsync`,
+`FirstAsync`, `LastAsync`, `AbsoluteAsync` (the nth row, from the last
+if n is negative) and `RelativeAsync` (n rows on, or back) each move it
+and give the row it reaches, or null past either end, the cursor left
+there. With `scroll` granted the server's cursor moves, a row a request
+([Statements](22-statements.md)); otherwise the rows are read whole and
+the cursor moves among them by the same rules, and `IsServerCursor` is
+false. A move that fails leaves the cursor where it was. Disposing it
+closes the cursor and destroys its statement (RULES.md D31).
 `ExecuteNonQueryAsync` runs the statement, reading what it gives, and
 returns the rows it changed, summed over a Query's statements, or -1 of
 a query or a statement that counts none. `ExecuteScalarAsync` returns

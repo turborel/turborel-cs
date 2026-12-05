@@ -35,7 +35,7 @@ await connection.TerminateAsync();
 ```
 ANN on turborel 0.1.0
 schema ANN, time zone +00:00
-notices status diagnostics describe cursors ping reset change-user query-attributes connection-attributes multi-statement commit-position copy row-counts generated-values fetch-ends conditions declared-types parameter-modes debugger columns
+notices status diagnostics describe cursors ping reset change-user query-attributes connection-attributes multi-statement commit-position copy row-counts generated-values fetch-ends conditions declared-types parameter-modes debugger columns database role scroll
 ```
 
 `trust` proves nothing: the server takes it only from a client of its

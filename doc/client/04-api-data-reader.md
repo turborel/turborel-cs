@@ -43,7 +43,10 @@ public sealed class TurborelDataReader : DbDataReader, IDbColumnSchemaGenerator
 
 A reader reads its statement's rows a batch at a time, as the server
 sends them: `ReadAsync` moves to the next row, reading the next batch when
-it must, and returns false after the last. `NextResultAsync` moves to
+it must, and returns false after the last. A reader moves forward only,
+as ADO.NET's `DbDataReader` has no other move; a command's rows read
+either way come through its scrollable cursor
+([TurborelCommand](03-api-command.md)). `NextResultAsync` moves to
 the next statement's result, of a Query of several statements or of a
 batch. `FieldCount` is the result's columns, 0 of a statement not a
 query; `RecordsAffected` the rows the statements changed, summed, or -1

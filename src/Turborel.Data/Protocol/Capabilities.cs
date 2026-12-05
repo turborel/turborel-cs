@@ -81,11 +81,14 @@ internal static class Capabilities
     /// <summary>Says Hello and ChangeUser may name the role the session sets, tag 22, which every server of this release reads, granted or not <i>(extension)</i>.</summary>
     internal const string Role = "role";
 
+    /// <summary>A query's cursor opened scrollable by Execute's tag 23, moved by a Fetch's orientation, tag 24 (an extension).</summary>
+    internal const string Scroll = "scroll";
+
     /// <summary>Every capability, in the order of the protocol's table.</summary>
     internal static readonly IReadOnlyList<string> All =
     [
         Notices, Status, Diagnostics, Describe, Cursors, Ping, Reset, ChangeUser, QueryAttributes,
         ConnectionAttributes, MultiStatement, Compression, CommitPosition, Copy, RowCounts, GeneratedValues,
-        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns, Database, Role,
+        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns, Database, Role, Scroll,
     ];
 }

@@ -125,6 +125,41 @@ Input: Ann
 Output: 5301.00
 ```
 
+## Scrollable cursors
+
+A reader moves forward only. A command's query read either way runs as a
+scrollable cursor *(extension)*: `ExecuteScrollableAsync` gives it,
+before its first row, and each move gives the row it reaches, or null
+past either end, the cursor left there. With `scroll` granted, which
+connecting asks for, the server's cursor moves, a row a request;
+otherwise the rows are read whole and the cursor moves among them.
+
+```csharp
+using Turborel.Data;
+
+await using TurborelDataSource source = TurborelDataSource.Create("host=localhost:17435;user=ann;tls_roots=ca.pem");
+await using TurborelConnection connection = await source.OpenConnectionAsync();
+await using TurborelCommand command = connection.CreateCommand();
+command.CommandText = "SELECT N FROM (VALUES (1), (2), (3), (4), (5)) AS T (N) ORDER BY N";
+await using TurborelScrollableCursor cursor = await command.ExecuteScrollableAsync();
+Console.WriteLine($"on the server: {cursor.IsServerCursor}");
+Console.WriteLine($"last {(await cursor.LastAsync())?[0]}, prior {(await cursor.PriorAsync())?[0]}");
+Console.WriteLine($"absolute -4 {(await cursor.AbsoluteAsync(-4))?[0]}, relative -5 {(await cursor.RelativeAsync(-5))?[0]?.ToString() ?? "none"}");
+Console.WriteLine($"next {(await cursor.NextAsync())?[0]}");
+```
+
+```
+on the server: True
+last 5, prior 4
+absolute -4 2, relative -5 none
+next 1
+```
+
+Over the native connection, `OpenScrollableAsync` opens a prepared
+query's cursor scrollable and `FetchScrolledAsync` moves it by an
+`Orientation`, giving the row moved to first and up to `rows` rows
+([Statements](../client/22-statements.md)).
+
 ## See also
 
 [Statements and Cursors](../client/22-statements.md) in the API

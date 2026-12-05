@@ -46,8 +46,12 @@ public sealed record Streamed(ulong? RowsSent, Completed? Completion);
 
 /// <summary>Rows of a cursor, and whether it has more.</summary>
 /// <param name="Rows">The rows.</param>
-/// <param name="More">Whether the cursor has more, which a fetch reads; closed if not.</param>
-public sealed record Batch(IReadOnlyList<IReadOnlyList<object?>> Rows, bool More);
+/// <param name="More">Whether the cursor has more, which a fetch reads; closed if not, but a scrollable cursor, which stays open: its last move then found no row.</param>
+public sealed record Batch(IReadOnlyList<IReadOnlyList<object?>> Rows, bool More)
+{
+    /// <summary>Gets the completion the rows ended with, of no data (SQLSTATE 02000) if none was sent; null if the cursor has more.</summary>
+    public Completed? Completion { get; init; }
+}
 
 /// <summary>What a request of several statements gave.</summary>
 /// <param name="Outcomes">The outcomes of the statements that ran, in order.</param>

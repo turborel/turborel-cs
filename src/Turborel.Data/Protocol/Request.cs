@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Turborel.Data.Session;
 
 namespace Turborel.Data.Protocol;
 
@@ -225,6 +226,9 @@ internal abstract record Request
         bool Ends,
         IReadOnlyList<KeyValuePair<string, string>> Attributes) : Request
     {
+        /// <summary>Gets a value indicating whether the query's cursor opens scrollable, tail tag 23, with <c>scroll</c> granted.</summary>
+        internal bool Scroll { get; init; }
+
         /// <inheritdoc/>
         internal override byte Kind => RequestKinds.Execute;
 
@@ -237,14 +241,21 @@ internal abstract record Request
             w.WriteFlag(Ends);
             WriteAttributes(w, Attributes);
             WriteCursor(w, Target.Cursor);
+            if (Scroll)
+            {
+                w.WriteU8(TailTags.Scroll);
+            }
         }
     }
 
-    /// <summary>Fetch: statement, rows; tail 3 [PROTOCOL Fetch 'F'].</summary>
+    /// <summary>Fetch: statement, rows; tail 3, 24 [PROTOCOL Fetch 'F'].</summary>
     /// <param name="Target">The statement and its open cursor.</param>
     /// <param name="Rows">The most rows sent; 0 for all.</param>
     internal sealed record Fetch(StatementCursor Target, uint Rows) : Request
     {
+        /// <summary>Gets how a scrollable cursor moves first, tail tag 24; none, or <see cref="Orientation.Next"/>, moves NEXT and writes no tag.</summary>
+        internal Orientation? Move { get; init; }
+
         /// <inheritdoc/>
         internal override byte Kind => RequestKinds.Fetch;
 
@@ -254,6 +265,15 @@ internal abstract record Request
             w.WriteU32(Target.Statement);
             w.WriteU32(Rows);
             WriteCursor(w, Target.Cursor);
+            if (Move is { Kind: not OrientationKind.Next } move)
+            {
+                w.WriteU8(TailTags.Orientation);
+                w.WriteU8((byte)move.Kind);
+                if (move.Kind is OrientationKind.Absolute or OrientationKind.Relative)
+                {
+                    w.WriteI64(move.Offset);
+                }
+            }
         }
     }
 

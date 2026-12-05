@@ -57,6 +57,7 @@ public sealed class DefaultTlsTests : IDisposable
     /// <summary>The default with no authority trusted is refused before any connection, saying to trust one by tls_roots or name a weaker mode knowingly.</summary>
     /// <returns>The task.</returns>
     [Fact]
+    [Verifies("[CLIENT Where settings come from]")]
     [Verifies("[CLIENT TLS by mode]")]
     [Verifies("[DESIGN] D28")]
     public async Task NoAuthorityTrustedSaysWhatToDo()
@@ -84,6 +85,7 @@ public sealed class DefaultTlsTests : IDisposable
     /// <summary>A server that answers the handshake with no TLS is refused under the default, saying to offer TLS or connect in the clear knowingly.</summary>
     /// <returns>The task.</returns>
     [Fact]
+    [Verifies("[CLIENT Where settings come from]")]
     [Verifies("[CLIENT TLS by mode]")]
     [Verifies("[DESIGN] D28")]
     public async Task AServerOfferingNoTlsSaysWhatToDo()

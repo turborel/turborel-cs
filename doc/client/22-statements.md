@@ -29,6 +29,10 @@ public sealed partial class NativeConnection
         uint cursor = 0, CancellationToken cancellationToken = default);
     public Task<Batch> FetchAsync(PreparedStatement statement, uint rows, uint cursor = 0,
         CancellationToken cancellationToken = default);
+    public Task<Batch> OpenScrollableAsync(PreparedStatement statement, IReadOnlyList<object?> values, uint rows,
+        uint cursor = 0, CancellationToken cancellationToken = default);
+    public Task<Batch> FetchScrolledAsync(PreparedStatement statement, Orientation move, uint rows, uint cursor = 0,
+        CancellationToken cancellationToken = default);
     public Task CloseCursorAsync(PreparedStatement statement, uint cursor = 0, CancellationToken cancellationToken = default);
     public Task<PreparedStatement> DescribeAsync(PreparedStatement statement, CancellationToken cancellationToken = default);
     public Task<IReadOnlyList<Column>> DescribeCursorAsync(PreparedStatement statement, uint cursor = 0,
@@ -47,7 +51,21 @@ public abstract record Outcome;
 public sealed record RowsOutcome(IReadOnlyList<Column> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows) : Outcome;
 public sealed record DoneOutcome(Completed Completion) : Outcome;
 public sealed record Streamed(ulong? RowsSent, Completed? Completion);
-public sealed record Batch(IReadOnlyList<IReadOnlyList<object?>> Rows, bool More);
+public sealed record Batch(IReadOnlyList<IReadOnlyList<object?>> Rows, bool More)
+{
+    public Completed? Completion { get; init; }
+}
+
+public enum OrientationKind { Next, Prior, First, Last, Absolute, Relative }
+public readonly record struct Orientation(OrientationKind Kind, long Offset)
+{
+    public static Orientation Next { get; }
+    public static Orientation Prior { get; }
+    public static Orientation First { get; }
+    public static Orientation Last { get; }
+    public static Orientation Absolute(long row);
+    public static Orientation Relative(long rows);
+}
 public sealed record Ran(IReadOnlyList<Outcome> Outcomes, TurborelException? Failure);
 public interface IRowSink
 {
@@ -177,7 +195,25 @@ keeps its transaction. With `cursors` granted, `cursor` numbers one of
 several cursors of the statement open at once; without it, only 0 is
 taken. With `describe` granted, `DescribeAsync` describes the statement
 again, and `DescribeCursorAsync` an open cursor's columns.
-`DeallocateAsync` destroys the statement.
+`DeallocateAsync` destroys the statement. A batch that ends the rows
+carries its `Completion`, of no data, SQLSTATE 02000, if no row was
+sent.
+
+With `scroll` granted, which connecting asks for, `OpenScrollableAsync`
+opens a query's cursor scrollable and gives its first rows as
+`OpenCursorAsync` does *(extension)*. It is read-only, and stays open
+past its last row until `CloseCursorAsync` or its transaction's end;
+under `Autocommit` with `fetch-ends`, its transaction ends at its close
+alone. `FetchScrolledAsync` moves it first by an `Orientation`, `Next`,
+`Prior`, `First`, `Last`, `Absolute(j)`, the jth row, from the last if j
+is negative, or `Relative(j)`, j rows on or back, then gives at most
+`rows` rows, the row moved to first and each after it the next. A move
+before the first row or after the last gives none, `More` false, the
+cursor left there and open. A fetch that fails leaves the cursor where
+it was. A move other than `Next` on a cursor opened forward is refused
+by the server, SQLSTATE 42000, the cursor left open. Without `scroll`,
+`OpenScrollableAsync`, and a move other than `Next`, are refused before
+anything is sent (RULES.md D31).
 
 ### What a completion tells
 
@@ -202,6 +238,7 @@ so each is told once.
 | 07001 | -921 | The values are not one for each parameter |
 | 07006 | -921 | A string value longer than the longest of its kind, 32767 characters or octets, refused by the server, never cut |
 | 24000 | -501 | A cursor opened while open, fetched or closed while not open, or its statement deallocated while it is open |
+| 42000 | -103 | A move other than `Next` on a cursor opened forward, the cursor left open |
 | 26000 | -921 | A statement that is no more, as after Reset or Deallocate |
 | 22000 | -301 | A value to send is of no type the protocol carries |
 | 08006 | -919 | A method of a capability not granted, before anything is sent, the connection kept; a reply out of place, or the connection lost |
