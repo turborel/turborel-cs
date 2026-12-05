@@ -37,7 +37,7 @@ standard and Turborel's manual define it; among them:
 | 01 | A warning, as a statement's condition or a notice, as 01T03 before Ready of a default role passed over | kept |
 | 02 | No data | kept |
 | 07 | Dynamic SQL, as 07001 for values not one for each parameter | kept |
-| 08 | A connection exception | lost, but 08003, which names another connection, as a debugger's attach to an ID it may not debug; 08004 of a login, as the database is opened again during it, is transient, `IsTransient` true: connect again; 08006 of a session of an earlier service, as of any connection lost; 08T01, not to be retried, ends connecting to several servers at once; 08T02 of a login, while the database is opened again in place, is transient too, and connecting by settings makes its round again within the connect timeout |
+| 08 | A connection exception | lost, but 08003, which names another connection, as a debugger's attach to an ID it may not debug; 08004 of a login, as the database is opened again during it, is transient, `IsTransient` true: connect again; 08006 of a session of an earlier service, as of any connection lost; 08T01, not to be retried, ends connecting to several servers at once; 08007, a commit in doubt, its outcome unknown, is given whole and never sent again, `IsTransient` false, so the program decides; 08T02 of a login, while the database is opened again in place, is transient too, and connecting by settings makes its round again within the connect timeout |
 | 22 | A data exception | kept |
 | 23 | A constraint violated | kept |
 | 24 | An invalid cursor state | kept |

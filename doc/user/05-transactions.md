@@ -12,6 +12,14 @@ fetch of its last row or by its close, rolled back if a fetch fails. A
 result that sent a large object's locator keeps its transaction, autocommit or
 not, for the locator is valid within it alone.
 
+A COMMIT whose outcome the server cannot tell, as when its commit record
+was not synced, fails with SQLSTATE 08007, SQLCODE -922, a commit in
+doubt, and the connection is lost. The transaction may or may not have
+been committed; the database decides once it is opened again. The driver
+never sends the COMMIT again nor replays the transaction, and
+`IsTransient` is false, so the program decides, as by reading whether
+its changes are there.
+
 `ResetAsync` returns the session to its state at login: its transaction
 rolled back, told by notice 01T01, its settings, prepared statements,
 cursors and temporary tables gone. `ChangeUserAsync` logs in again as

@@ -78,6 +78,8 @@ public sealed class TurborelException : DbException
     /// again during it, which says to connect again, never that the
     /// credentials are wrong; or of 08T02, a login refused while the
     /// database is opened again in place, which passes once it is open.
+    /// Never of 08007, a commit in doubt, whose outcome is unknown, so no
+    /// retry policy replays it: the program decides.
     /// </summary>
     public override bool IsTransient => SqlState is ConnectAgain or Reopening;
 
