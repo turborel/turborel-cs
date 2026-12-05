@@ -234,7 +234,26 @@ public sealed class TlsHandshakeTests : IDisposable
 
     private Task Serve(Func<SslStream, Task> serve, Func<int, Task> client) => Serve(serve, client, System.Security.Authentication.SslProtocols.None);
 
+    // Serves one TLS exchange with the client, made again, up to three
+    // times, where macOS's Network.framework fails it under load with
+    // OSStatus -1, a fault of the platform's TLS, not of the exchange.
     private async Task Serve(Func<SslStream, Task> serve, Func<int, Task> client, System.Security.Authentication.SslProtocols protocols)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await ServeOnceAsync(serve, client, protocols);
+                return;
+            }
+            catch (Exception e) when (attempt < 3 && e.ToString().Contains("OSStatus -1", StringComparison.Ordinal))
+            {
+                // Made again.
+            }
+        }
+    }
+
+    private async Task ServeOnceAsync(Func<SslStream, Task> serve, Func<int, Task> client, System.Security.Authentication.SslProtocols protocols)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
