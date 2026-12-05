@@ -76,6 +76,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D31 | A prepared query's cursor opened scrollable, granted `scroll`, and moved by any orientation |
 | D32 | A server's failures given whole, each class keeping or losing what it says; a server that serves nothing more taken as gone |
 | D33 | A scrollable cursor its transaction's end left open closed before its statement runs again |
+| D34 | A wait a signal interrupts made again within its own deadline |
 
 ---
 
@@ -980,6 +981,22 @@ own transaction nothing is closed, and the server's 24000 stands, as
 for any cursor open. `TurborelScrollableCursor` closes its own cursor as
 it is disposed and never runs its statement again, so it needs nothing
 more.
+
+
+#### D34. A wait a signal interrupts made again within its own deadline
+
+turborel makes a read, write, accept or connect a signal interrupts
+again, no failure of a connection (Turborel's RULES.md D1047), with the
+time left of its limit, from a monotonic clock as it began (Turborel's
+RULES.md D1471).
+.NET's runtime makes a call EINTR interrupts again in its native layer,
+so no signal reaches the driver as a failure, and each wait of the
+driver's is bounded by one deadline set as it begins
+(`Waits.Within`, a `CancellationTokenSource` cancelled after the limit,
+on the runtime's monotonic timer), so a signal never makes it wait the
+whole limit again. A test signals its own process every 100 ms through a
+read bounded at one second, on Unix, and the read ends as its limit
+runs out, with the timeout's failure.
 
 ---
 
