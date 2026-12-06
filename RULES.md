@@ -79,6 +79,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D34 | A wait a signal interrupts made again within its own deadline |
 | D35 | Class 28 ends the connection exactly when its SQLCODE is -919 |
 | D36 | Every Hello asks for `range`; a range named is followed to its writer |
+| D37 | A command's server statement released as the program lets go of it |
 
 ---
 
@@ -1044,6 +1045,27 @@ refusal like another. Each is told by its SQLSTATE, never its SQLCODE.
 08T04 is given as the server told it and passed for the next host, and
 a round made again for another host's 08T02 does not make it again,
 where turborel-client's would.
+
+
+#### D37. A command's server statement released as the program lets go of it
+
+A server holds at most SERVER.MAX_STATEMENTS prepared statements on a
+connection, 1024 by default, and refuses the next Prepare with TB918. A
+`TurborelCommand` prepared kept its statement until its text or
+connection changed, and released it only at its own next run, so a
+program that prepares a command per request on a long-lived connection,
+disposing each, met TB918 after 1024. The connection now notes each
+statement a command or a scrollable cursor keeps, holding its owner
+weakly. `DisposeAsync` deallocates the command's statement at once,
+unless a reader is open on the connection; `Dispose`, a new text or a
+new connection let go of it, and it is deallocated before the
+connection's next command. An owner the garbage collector reclaims
+undisposed lets go of its statement too, deallocated before the next
+command, its cursor closed first, as .NET's finalizers run on a thread
+of their own and cannot use the connection. A refusal of such a
+Deallocate or Close is passed over. A statement a command prepares for a
+run is deallocated as the run ends, or as its reader closes, and a
+pool's reset deallocates every statement of a connection given back.
 
 ---
 

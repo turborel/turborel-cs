@@ -34,6 +34,10 @@ public sealed class TurborelScrollableCursor : IAsyncDisposable, IDisposable
     private TurborelScrollableCursor(NativeConnection native, PreparedStatement statement, IReadOnlyList<object?>? first, IReadOnlyList<IReadOnlyList<object?>>? held)
     {
         (_native, _statement, _first, _held, _opening) = (native, statement, first, held, held is null);
+
+        // Its statement released as it is disposed, or, reclaimed undisposed,
+        // before the connection's next command (RULES.md D37).
+        native.Keep(statement, this, cursor: held is null);
     }
 
     /// <summary>Gets the query's columns.</summary>
@@ -174,7 +178,9 @@ public sealed class TurborelScrollableCursor : IAsyncDisposable, IDisposable
             await _native.CloseCursorAsync(_statement).ConfigureAwait(false);
         }
 
+        _native.Forget(_statement);
         await _native.DeallocateAsync(_statement).ConfigureAwait(false);
+        _native.Released(_statement);
     }
 
     /// <summary>

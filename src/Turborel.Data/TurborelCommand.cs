@@ -6,7 +6,6 @@
 // statements]. CommandTimeout cancels the statement on the server once it
 // runs out, as a Canceller cancels it [CLIENT Running statements].
 
-using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Threading;
@@ -23,7 +22,6 @@ public sealed class TurborelCommand : DbCommand
 
     private const int DefaultTimeout = 30;
 
-    private readonly List<(PreparedStatement Statement, NativeConnection On, ulong Renewals)> _stale = [];
     private (PreparedStatement Statement, NativeConnection On, ulong Renewals)? _kept;
     private bool _prepares;
     private string _text = string.Empty;
@@ -112,7 +110,7 @@ public sealed class TurborelCommand : DbCommand
     public override async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
         NativeConnection native = Ready(Connection ?? throw Misuse.Of("[DESIGN] the command has no connection: a command of a data source is prepared on none"));
-        await DropStaleAsync(native, cancellationToken).ConfigureAwait(false);
+        await native.DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         _prepares = true;
         _ = await KeptAsync(native, cancellationToken).ConfigureAwait(false);
     }
@@ -133,7 +131,7 @@ public sealed class TurborelCommand : DbCommand
     public async Task DeriveParametersAsync(CancellationToken cancellationToken = default)
     {
         NativeConnection native = Ready(Connection ?? throw Misuse.Of("[DESIGN] the command has no connection"));
-        await DropStaleAsync(native, cancellationToken).ConfigureAwait(false);
+        await native.DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         PreparedStatement? kept = await KeptAsync(native, cancellationToken).ConfigureAwait(false);
         PreparedStatement statement = kept ?? await native.PrepareAsync(CommandText, cancellationToken).ConfigureAwait(false);
         Parameters.Derive(statement);
@@ -214,7 +212,7 @@ public sealed class TurborelCommand : DbCommand
             throw Misuse.Of($"[DESIGN] a command of turborel's is a statement's text, not {CommandType}");
         }
 
-        await DropStaleAsync(native, cancellationToken).ConfigureAwait(false);
+        await native.DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         PreparedStatement statement = await native.PrepareAsync(CommandText, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -302,7 +300,7 @@ public sealed class TurborelCommand : DbCommand
     // prepared; else prepared, a query's cursor opened.
     private async Task<ReaderResults> RunAsync(NativeConnection native, CancellationToken cancellationToken)
     {
-        await DropStaleAsync(native, cancellationToken).ConfigureAwait(false);
+        await native.DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         PreparedStatement? kept = await KeptAsync(native, cancellationToken).ConfigureAwait(false);
         if (kept is null && Parameters.Count == 0)
         {
@@ -357,30 +355,50 @@ public sealed class TurborelCommand : DbCommand
 
         PreparedStatement statement = await native.PrepareAsync(CommandText, cancellationToken).ConfigureAwait(false);
         _kept = (statement, native, native.Renewals);
+        native.Keep(statement, this);
         return statement;
     }
 
-    // Lets go of the statement kept, to be destroyed at the next run on its session.
+    // Lets go of the statement kept, deallocated before its session runs
+    // the next command (RULES.md D37).
     private void Unprepare()
     {
         if (_kept is { } kept)
         {
-            _stale.Add(kept);
+            kept.On.Forget(kept.Statement);
         }
 
         (_kept, _prepares) = (null, false);
     }
 
-    // Destroys the statements let go of that are still of this session.
-    private async Task DropStaleAsync(NativeConnection native, CancellationToken cancellationToken)
+    /// <summary>Lets go of the statement the command keeps prepared, deallocated before its connection runs the next command (RULES.md D37).</summary>
+    /// <param name="disposing">Whether it is disposed, not finalized.</param>
+    protected override void Dispose(bool disposing)
     {
-        foreach ((PreparedStatement statement, NativeConnection on, ulong renewals) in _stale.ToArray())
+        if (disposing)
         {
-            _ = _stale.Remove((statement, on, renewals));
-            if (ReferenceEquals(on, native) && renewals == native.Renewals && !native.IsLost)
-            {
-                await native.DeallocateAsync(statement, cancellationToken).ConfigureAwait(false);
-            }
+            Unprepare();
         }
+
+        base.Dispose(disposing);
+    }
+
+    /// <summary>
+    /// Lets go of the statement the command keeps prepared, and deallocates
+    /// it, and any other its connection's commands let go of, at once, unless
+    /// a reader is open on the connection, which leaves them to its next
+    /// command (RULES.md D37).
+    /// </summary>
+    /// <returns>The task.</returns>
+    public override async ValueTask DisposeAsync()
+    {
+        NativeConnection? on = _kept?.On;
+        Unprepare();
+        if (on is { IsLost: false } && Connection is { Reader: null } connection && ReferenceEquals(connection.Native, on))
+        {
+            await on.DropLetGoAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 }

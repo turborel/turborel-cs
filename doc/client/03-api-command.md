@@ -66,8 +66,17 @@ server splits them, each statement's result read in turn by the reader's
 `NextResult`. A command of parameters is prepared, executed and
 deallocated. `PrepareAsync` prepares it once, so each run after executes
 it with no Prepare; it stays prepared until its text or connection
-changes, then deallocated as it next runs, and is prepared again on a
-session renewed, as a pooled connection is given back and taken again. A
+changes, and is prepared again on a session renewed, as a pooled
+connection is given back and taken again. A server holds at most
+SERVER.MAX_STATEMENTS statements on a connection, 1024 by default, so a
+statement the command lets go of is released (RULES.md D37).
+`DisposeAsync` deallocates it at once, unless a reader is open on the
+connection; `Dispose`, a new text or a new connection let go of it, and
+it is deallocated before the connection runs its next command. A command
+the garbage collector reclaims undisposed lets go of it too, deallocated
+before the connection's next command. A pool's reset deallocates every
+statement of a connection given back, and a scrollable cursor releases
+its own as it is disposed or reclaimed. A
 command made by a data source's `CreateCommand` runs on a connection of
 its own, opened from the source and closed with its reader. A query executed opens a cursor, its first rows read before the reader is
 given and the rest fetched 1000 at a time as the reader reads them
