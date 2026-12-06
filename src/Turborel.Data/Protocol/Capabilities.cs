@@ -84,11 +84,20 @@ internal static class Capabilities
     /// <summary>A query's cursor opened scrollable by Execute's tag 23, moved by a Fetch's orientation, tag 24 (an extension).</summary>
     internal const string Scroll = "scroll";
 
+    /// <summary>
+    /// Hello's attribute <c>range</c> names the range of a cluster the
+    /// connection is for, and the client reads a range's bounds (an
+    /// extension): every Hello asks for it, as a node whose range keeps
+    /// bounds refuses one that does not, with 08T04 (Turborel's RULES.md
+    /// D3610, D3619).
+    /// </summary>
+    internal const string Range = "range";
+
     /// <summary>Every capability, in the order of the protocol's table.</summary>
     internal static readonly IReadOnlyList<string> All =
     [
         Notices, Status, Diagnostics, Describe, Cursors, Ping, Reset, ChangeUser, QueryAttributes,
         ConnectionAttributes, MultiStatement, Compression, CommitPosition, Copy, RowCounts, GeneratedValues,
-        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns, Database, Role, Scroll,
+        FetchEnds, Conditions, DeclaredTypes, ParameterModes, Debugger, Columns, Database, Role, Scroll, Range,
     ];
 }

@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -20,6 +21,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Turborel.Data.Authentication;
+using Turborel.Data.Protocol;
 using Turborel.Data.Session;
 using Turborel.Data.Tls;
 using Turborel.Data.Transport;
@@ -47,13 +49,14 @@ internal static class Failover
         // A local socket uses no TLS, so settings of local hosts alone trust
         // no authority, whatever the mode.
         NativeConnection.RefuseUnbounded(OfferOf(settings));
-        TlsOptions? tls = settings.Hosts.Any(h => h is TcpHost) ? TlsOf(settings) : null;
+        TlsOptions? tls = settings.Hosts.Any(h => h is TcpHost) || settings.Range is not null ? TlsOf(settings) : null;
         long began = Stopwatch.GetTimestamp();
         TimeSpan wait = TimeSpan.Zero;
+        var unread = new HashSet<ServerHost>();
         while (true)
         {
             long round = Stopwatch.GetTimestamp();
-            (NativeConnection? connection, List<(string At, TurborelException Failure)> tried) = await RoundAsync(settings, tls, cancellationToken).ConfigureAwait(false);
+            (NativeConnection? connection, List<(string At, TurborelException Failure)> tried) = await RoundAsync(settings, tls, unread, cancellationToken).ConfigureAwait(false);
             if (connection is not null)
             {
                 return connection;
@@ -103,6 +106,7 @@ internal static class Failover
     private static async Task<(NativeConnection? Connection, List<(string At, TurborelException Failure)> Tried)> RoundAsync(
         ConnectionSettings settings,
         TlsOptions? tls,
+        HashSet<ServerHost> unread,
         CancellationToken cancellationToken)
     {
         ServerHost[] hosts = [.. settings.Hosts];
@@ -120,17 +124,29 @@ internal static class Failover
                 continue;
             }
 
+            // A host that refused with 08T04, not to be retried, is made
+            // again in no later round (Turborel's RULES.md D3619).
+            if (unread.Contains(host))
+            {
+                continue;
+            }
+
             foreach ((string at, Target? target, TurborelException? unresolved) in await TargetsAsync(host, settings.Tls.ServerName, tls, cancellationToken).ConfigureAwait(false))
             {
                 try
                 {
-                    return (target is null ? throw unresolved! : await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false), tried);
+                    return (target is null ? throw unresolved! : await AttemptOrFollowAsync(settings, host, target, tls, cancellationToken).ConfigureAwait(false), tried);
                 }
                 catch (TurborelException failure) when (failure.SqlState != TurborelException.NotRetried)
                 {
                     if (TurborelException.SaysGone(failure.SqlState))
                     {
                         settings.Gone.Add(host);
+                    }
+
+                    if (failure.SqlState == TurborelException.RangeUnread)
+                    {
+                        _ = unread.Add(host);
                     }
 
                     tried.Add((at, failure));
@@ -259,6 +275,71 @@ internal static class Failover
         return [.. addresses.Select(a => ($"{tcp.Name} ({new IPEndPoint(a, tcp.Port)})", named is null ? (Target)new TcpTarget(a.ToString(), tcp.Port) : new TlsTarget(a.ToString(), tcp.Port, named), (TurborelException?)null))];
     }
 
+    /// <summary>The most times one host's connection is sent on to another node, as a node sends a client to the writer of its range.</summary>
+    private const int Sends = 3;
+
+    // A connection to host over target, or, refused with 08T03 naming the
+    // node that writes the range, to that node, at once, with the same
+    // settings and TLS verifying it for the host its address names, as far
+    // as three times in a row; else the refusal (Turborel's RULES.md D3610).
+    private static async Task<NativeConnection> AttemptOrFollowAsync(ConnectionSettings settings, ServerHost host, Target target, TlsOptions? tls, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await AttemptAsync(settings, host, target, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TurborelException first) when (first.SqlState == TurborelException.RangeElsewhere)
+        {
+            TurborelException failure = first;
+            for (int sent = 0; sent < Sends; sent++)
+            {
+                if (SentOn(failure) is not { } writer)
+                {
+                    throw failure;
+                }
+
+                foreach ((_, Target? next, TurborelException? unresolved) in await TargetsAsync(writer, settings.Tls.ServerName, tls, cancellationToken).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        return next is null ? throw unresolved! : await AttemptAsync(settings, writer, next, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (TurborelException refused)
+                    {
+                        failure = refused;
+                    }
+                }
+            }
+
+            throw failure;
+        }
+    }
+
+    /// <summary>The node a refusal of SQLSTATE 08T03 sends the connection on to: its detail's host and port, an IPv6 address in brackets; none of another refusal, of no detail, of no port or of an empty host.</summary>
+    /// <param name="failure">The refusal.</param>
+    /// <returns>The node, or null.</returns>
+    internal static TcpHost? SentOn(TurborelException failure)
+    {
+        if (failure.SqlState != TurborelException.RangeElsewhere || failure.Detail is not { Length: > 0 } address)
+        {
+            return null;
+        }
+
+        int colon = address.LastIndexOf(':');
+        if (colon < 0 || !ushort.TryParse(address.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out ushort port))
+        {
+            return null;
+        }
+
+        string name = address[..colon];
+        if (name.StartsWith('[') && name.EndsWith(']'))
+        {
+            name = name[1..^1];
+        }
+
+        return name.Length == 0 ? null : new TcpHost(name, port);
+    }
+
     // A connection to host over target, logged in and of the role asked;
     // under prefer, over plain TCP if TLS cannot be begun.
     private static async Task<NativeConnection> AttemptAsync(ConnectionSettings settings, ServerHost host, Target target, CancellationToken cancellationToken)
@@ -333,10 +414,23 @@ internal static class Failover
 
     // What a connection of the settings asks for: every capability but
     // compression, and the program's name, if given, as the attribute application.
-    private static Offer OfferOf(ConnectionSettings settings) =>
-        (settings.ApplicationName is { } name ? Offer.Default.WithAttribute(Offer.Application, name) : Offer.Default) with
+    private static Offer OfferOf(ConnectionSettings settings)
+    {
+        Offer offer = settings.ApplicationName is { } name ? Offer.Default.WithAttribute(Offer.Application, name) : Offer.Default;
+
+        // A range named is Hello's attribute range, in place of any of that
+        // name, so a node that does not write it sends the connection on
+        // (Turborel's RULES.md D3610).
+        if (settings.Range is ulong range)
+        {
+            offer = offer with { Attributes = [.. offer.Attributes.Where(a => a.Key != Capabilities.Range)] };
+            offer = offer.WithAttribute(Capabilities.Range, range.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return offer with
         {
             Database = settings.Database,
             Role = settings.Role,
         };
+    }
 }

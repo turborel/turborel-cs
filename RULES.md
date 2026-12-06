@@ -78,6 +78,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D33 | A transaction's end closes its cursors; the statement runs again with no Close |
 | D34 | A wait a signal interrupts made again within its own deadline |
 | D35 | Class 28 ends the connection exactly when its SQLCODE is -919 |
+| D36 | Every Hello asks for `range`; a range named is followed to its writer |
 
 ---
 
@@ -515,6 +516,9 @@ Where the driver departs from turborel-client, the reference it follows
   from platform to platform (D28).
 - Each wait between rounds of the hosts while one refuses with 08T02 is
   1 ms at least, where turborel-client's has no floor (D29).
+- A host that refused with 08T04 is not made again in a later round of
+  the same connecting, where turborel-client's round makes it again
+  (D36).
 
 ### This driver's own
 
@@ -1016,6 +1020,30 @@ failure whole and never sends it again, as a certificate does not change
 by itself. A refusal of ChangeUser, which the protocol says fails the
 connection, loses it whatever its class, 0P000 too, its stream read to
 its end (D27).
+
+
+#### D36. Every Hello asks for `range`; a range named is followed to its writer
+
+A cluster's compute node or follower whose range keeps bounds refuses a
+Hello that does not ask for the capability `range`, before the user is
+proved, with SQLSTATE 08T04, not to be retried, as such a client would
+write keys the range no longer holds (Turborel's RULES.md D3619). So
+connecting asks for `range` with every capability but compression,
+whether or not the settings name a range. The setting `range`, or
+TURBOREL_RANGE, a whole number from 1, names the range a connection is
+for, refused with 08001 otherwise, and is sent as Hello's attribute
+`range`, in place of any attribute of that name (D3610). A server that
+is no node of a cluster refuses it with 08004. A node that does not
+write the range refuses with 08T03, the address of the node that does
+its detail, a host and a port, an IPv6 address in brackets; that node
+is connected to at once, with the same settings and TLS verifying its
+certificate for the host the address names, as far as three times in a
+row, then the next host of the settings. An 08T03 of no detail, of an
+address with no port or an empty host, or a fourth in a row, is a
+refusal like another. Each is told by its SQLSTATE, never its SQLCODE.
+08T04 is given as the server told it and passed for the next host, and
+a round made again for another host's 08T02 does not make it again,
+where turborel-client's would.
 
 ---
 

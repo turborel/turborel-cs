@@ -79,6 +79,9 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
     /// <summary>Gets the role the session sets as it signs in <i>(extension)</i>; null for the user's default role.</summary>
     public string? Role { get; init; }
 
+    /// <summary>Gets the range of a cluster the connection is for <i>(extension)</i>, sent as Hello's attribute <c>range</c>; null for none (Turborel's RULES.md D3610).</summary>
+    public ulong? Range { get; init; }
+
     /// <summary>Gets the client's certificate and key held in memory, presented in place of the files <see cref="TlsFiles"/> names, if any; no setting names them.</summary>
     public TlsCredentials? TlsCredentials { get; init; }
 
@@ -224,6 +227,9 @@ public sealed record ConnectionSettings : Pooling.IConnectionSource
             TlsKeyExchange = options.Get(ConnectionOptions.TlsKeyExchange) is { } groups ? KeyExchange.Parse(groups) : KeyExchange.Default,
             Database = options.Get(ConnectionOptions.Database),
             Role = options.Get(ConnectionOptions.Role),
+            Range = options.Get(ConnectionOptions.Range) is { } range
+                ? Unsigned(range) is ulong n && n > 0 ? n : throw ConnectionOptions.Invalid($"[EXTENSION] {ConnectionOptions.Range} is {range}, not a range")
+                : null,
             Tls = new TlsFiles(
                 options.Get(ConnectionOptions.TlsRoots),
                 Read(options, ConnectionOptions.TlsSystemRoots, SettingWords.Boolean, false),

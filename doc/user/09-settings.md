@@ -29,7 +29,10 @@ socket; an IPv6 address is written in brackets. Its path names the
 database, of those the server serves, as the setting `database` does,
 so `/sales` is SALES; with none the connection is of the server's
 default *(extension)*. The setting `role` names the role the session
-sets as it signs in *(extension)*. A service file holds
+sets as it signs in *(extension)*, and `range`, a whole number from 1,
+the range of a cluster the connection is for *(extension)*: a node that
+does not write it sends the connection on to the one that does, which
+is connected to at once. A service file holds
 sections, `[name]`, of lines `setting = value`; `#` begins a comment. A
 password file holds lines `host:port:user:password`, `*` matching
 anything and `\` escaping the character after it; it is read only if it

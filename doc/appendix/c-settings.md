@@ -29,6 +29,7 @@ query and the service file, and its environment variable, if it has one
 | `tls_key_exchange` | | The key exchange groups, by commas, in order, checked; the platform's TLS offers its own | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | TURBOREL_DATABASE | The database, of those the server serves, an identifier *(extension)*; a URI's path names it too | none, the server's default |
 | `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would *(extension)* | none, the user's default role |
+| `range` | TURBOREL_RANGE | The range of a cluster the connection is for, a whole number from 1; a node that does not write it sends the connection on to the node that does *(extension)* | none |
 
 The layers, each setting taken from the first that has it: the
 program's options or URI; the service file's section; the environment;

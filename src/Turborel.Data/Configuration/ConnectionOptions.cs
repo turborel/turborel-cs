@@ -85,6 +85,9 @@ public sealed class ConnectionOptions
     /// <summary>The role the session sets as it signs in, as SET ROLE of it would <i>(extension)</i>.</summary>
     public const string Role = "role";
 
+    /// <summary>The range of a cluster the connection is for, a whole number from 1 <i>(extension)</i>.</summary>
+    public const string Range = "range";
+
     private readonly SortedDictionary<string, string> _values = new(StringComparer.Ordinal);
 
     /// <summary>Gets every setting's name.</summary>
@@ -92,7 +95,7 @@ public sealed class ConnectionOptions
     [
         Host, Port, User, Password, TlsMode, ChannelBinding, ApplicationName, ConnectTimeout, Service,
         ServiceFile, Passfile, Target, LoadBalance, TlsRoots, TlsSystemRoots, TlsCertificate, TlsKey, ServerName,
-        TlsLeastVersion, TlsKeyExchange, Database, Role,
+        TlsLeastVersion, TlsKeyExchange, Database, Role, Range,
     ];
 
     /// <summary>Gets the environment's variables, each with the setting it gives.</summary>
@@ -101,7 +104,7 @@ public sealed class ConnectionOptions
         ("TURBOREL_HOST", Host), ("TURBOREL_PORT", Port), ("TURBOREL_USER", User), ("TURBOREL_PASSWORD", Password),
         ("TURBOREL_TLS_MODE", TlsMode), ("TURBOREL_TLS_ROOTS", TlsRoots), ("TURBOREL_APPLICATION_NAME", ApplicationName), ("TURBOREL_CONNECT_TIMEOUT", ConnectTimeout),
         ("TURBOREL_SERVICE", Service), ("TURBOREL_SERVICE_FILE", ServiceFile), ("TURBOREL_PASSFILE", Passfile),
-        ("TURBOREL_DATABASE", Database), ("TURBOREL_ROLE", Role),
+        ("TURBOREL_DATABASE", Database), ("TURBOREL_ROLE", Role), ("TURBOREL_RANGE", Range),
     ];
 
     /// <summary>Gets a value indicating whether none is set.</summary>

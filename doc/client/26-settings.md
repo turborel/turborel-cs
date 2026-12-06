@@ -21,7 +21,7 @@ public sealed class ConnectionOptions
         LoadBalance = "load_balance", TlsRoots = "tls_roots", TlsSystemRoots = "tls_system_roots",
         TlsCertificate = "tls_certificate", TlsKey = "tls_key", ServerName = "server_name",
         TlsLeastVersion = "tls_least_version", TlsKeyExchange = "tls_key_exchange",
-        Database = "database", Role = "role";
+        Database = "database", Role = "role", Range = "range";
     public const string Scheme = "turborel://";
     public static IReadOnlyList<string> Keys { get; }
     public static IReadOnlyList<(string Variable, string Key)> Environment { get; }
@@ -51,6 +51,7 @@ public sealed record ConnectionSettings
     public IReadOnlyList<string> TlsKeyExchange { get; init; }
     public string? Database { get; init; }
     public string? Role { get; init; }
+    public ulong? Range { get; init; }
     public TlsCredentials? TlsCredentials { get; init; }
     public TlsFiles Tls { get; init; }
     public KeyCache KeyCache { get; init; }
@@ -112,8 +113,11 @@ pipe's; a name of two colons or more is an IPv6 address unbracketed.
 `connect_timeout` is whole seconds, 0 for no limit. `database` *(extension)*
 names the database, of those the server serves, an identifier, none for
 the server's default; `role` *(extension)* the role the session sets as
-it signs in, as SET ROLE of it would, none for the user's default role.
-TURBOREL_DATABASE and TURBOREL_ROLE give them. `tls_least_version` is
+it signs in, as SET ROLE of it would, none for the user's default role;
+`range` *(extension)* the range of a cluster the connection is for, a
+whole number from 1, refused with 08001 otherwise, sent as Hello's
+attribute `range`. TURBOREL_DATABASE, TURBOREL_ROLE and TURBOREL_RANGE
+give them. `tls_least_version` is
 `1.3`, TLS 1.3 alone, by default, or `1.2`; `tls_key_exchange` names the
 key exchange groups by commas, in order, in any case,
 `X25519MLKEM768,X25519,SECP256R1,SECP384R1` by default, which are
@@ -166,7 +170,17 @@ TBS01 or TBR04, at login or to a statement, serves nothing until it is
 stopped, so it is taken as gone: `Gone` holds it, shared by every
 connection the settings make, a data source's pool among them, and each
 round passes it for the next host, never connecting to it again on its
-own, until the program calls `Gone.Clear()` (RULES.md D32). With none
+own, until the program calls `Gone.Clear()` (RULES.md D32). Every
+Hello asks for the capability `range`, as a node of a cluster whose
+range keeps bounds refuses one that does not, with 08T04, which is
+passed for the next host and made again in no later round. A node that
+does not write the range the settings name refuses with 08T03, the
+address of the node that does in its detail, a host and a port, an IPv6
+address in brackets: that node is connected to at once, with the same
+settings, TLS verifying it for the host the address names, as far as
+three times in a row, then the next host. A server that is no node of a
+cluster refuses a range named with 08004 (Turborel's RULES.md D3610,
+D3619; RULES.md D36). With none
 kept, the failure is the one server's, or names each address and why.
 
 `TlsMode` says how TCP uses TLS: `Prefer` and `Require` take any
