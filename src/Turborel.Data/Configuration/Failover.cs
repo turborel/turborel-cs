@@ -4,8 +4,9 @@
 // connection, and each address a host's name resolves to in turn, every
 // step within the connect timeout. A server reached, logged in to and of
 // the role asked is kept; another is left and the next tried. A round
-// that kept none, a host refusing as its database is opened again,
-// SQLSTATE 08T02, is made again within the connect timeout, as
+// that kept none, a host refusing as its database is opened again, or as a
+// replica's database made anew awaits its group's state, SQLSTATE 08T02,
+// is made again within the connect timeout, as
 // turborel-client's failover/again.rs makes it (RULES.md D29). No server
 // kept, the failure says why each was not.
 
@@ -72,7 +73,7 @@ internal static class Failover
         }
     }
 
-    /// <summary>Whether <paramref name="failure"/> refuses a login while the database is opened again in place, SQLSTATE 08T02, to be made again once it is open.</summary>
+    /// <summary>Whether <paramref name="failure"/> refuses a login while the database is opened again in place, or while a replica's database made anew awaits its group's state, SQLSTATE 08T02, to be made again once it is open.</summary>
     /// <param name="failure">The failure.</param>
     /// <returns>Whether it does.</returns>
     internal static bool Reopening(TurborelException failure) => failure.SqlState == TurborelException.Reopening;

@@ -94,7 +94,9 @@ public sealed class TurborelException : DbException
     /// SQLSTATE 08004, a login the server refused as the database was opened
     /// again during it, which says to connect again, never that the
     /// credentials are wrong; or of 08T02, a login refused while the
-    /// database is opened again in place, which passes once it is open.
+    /// database is opened again in place, or while a replica's database
+    /// made anew, or whose log was lost, awaits its group's state, which
+    /// passes once it is open or the state is installed.
     /// Never of 08007, a commit in doubt, whose outcome is unknown, so no
     /// retry policy replays it: the program decides.
     /// </summary>

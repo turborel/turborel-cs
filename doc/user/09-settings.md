@@ -48,7 +48,8 @@ next, but one refusing with 08T01, not to be retried, ends the
 connecting at once; with none kept, the failure names each and why. A
 server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with 08T02 until
-it is open. A round of the hosts that kept none, one refusing so, is
+it is open; so does a replica's server whose database was made anew, or
+whose log was lost, until its group's state is installed. A round of the hosts that kept none, one refusing so, is
 made again after a wait, each wait twice the one before and at least as
 long as the round took, while the wait ends within the connect timeout
 from the first round; with `connect_timeout=0` no round is made again.

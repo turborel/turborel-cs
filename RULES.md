@@ -885,7 +885,10 @@ tests name `tls_roots`, the run's authority, or such a mode.
 
 A server whose database is opened again in place, as a replica's node
 starts, is deposed or takes over, refuses a login with SQLSTATE 08T02
-until it is open, then takes it. As turborel-client's failover/again.rs
+until it is open, then takes it; so does a replica's server whose
+database was made anew, or whose log was lost, until its group's state
+is installed (turborel#139), where it refused with 28000 before. 28000
+is never transient, nor made again. As turborel-client's failover/again.rs
 (D2918), connecting by settings makes its round of the hosts again when
 the round kept none and one of them refused so. Each wait is the longer
 of twice the one before and the time the round took, so the rounds cost
