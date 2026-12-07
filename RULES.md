@@ -1059,10 +1059,10 @@ statement a command or a scrollable cursor keeps, holding its owner
 weakly. `DisposeAsync` deallocates the command's statement at once,
 unless a reader is open on the connection; `Dispose`, a new text or a
 new connection let go of it, and it is deallocated before the
-connection's next command. An owner the garbage collector reclaims
-undisposed lets go of its statement too, deallocated before the next
-command, its cursor closed first, as .NET's finalizers run on a thread
-of their own and cannot use the connection. A refusal of such a
+connection next prepares, executes or queries, whoever asks. An owner
+the garbage collector reclaims undisposed lets go of its statement too,
+deallocated then too, its cursor closed first, as .NET's finalizers run
+on a thread of their own and cannot use the connection. A refusal of such a
 Deallocate or Close is passed over. A statement a command prepares for a
 run is deallocated as the run ends, or as its reader closes, and a
 pool's reset deallocates every statement of a connection given back.

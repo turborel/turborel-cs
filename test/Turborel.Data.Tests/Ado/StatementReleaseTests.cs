@@ -80,6 +80,45 @@ public sealed class StatementReleaseTests
         Assert.Equal("PDPDPDPDPDX", string.Concat(kinds));
     }
 
+    /// <summary>A statement let go of is deallocated before the connection next queries, whoever asks, as a transaction's Commit does, with no command run.</summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Prepared statements]")]
+    [Verifies("[DESIGN] D37")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance",
+        "CA1849:Call async methods when in an async method",
+        Justification = "The standard API's synchronous Dispose is the way of letting go tested.")]
+    public async Task ACommitReleasesAStatementLetGo()
+    {
+        var kinds = new List<char>();
+        await using var server = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync();
+            while (true)
+            {
+                (byte kind, _) = await peer.ReadAsync();
+                kinds.Add((char)kind);
+                if (kind == RequestKinds.Terminate)
+                {
+                    return;
+                }
+
+                await (kind == RequestKinds.Prepare ? peer.WriteAsync('P', Replies.Prepared(0, [])) : peer.WriteAsync('K', Replies.Complete()));
+            }
+        });
+        await using var connection = new TurborelConnection(AdoServer.Of(server.Port));
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var transaction = (TurborelTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        TurborelCommand command = Prepared(connection);
+        await command.PrepareAsync(TestContext.Current.CancellationToken);
+        command.Dispose();
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await connection.CloseAsync();
+        await server.PlayedAsync();
+        Assert.Equal("PDQX", string.Concat(kinds));
+    }
+
     // A command of the connection, its statement to be prepared.
     private static TurborelCommand Prepared(TurborelConnection connection)
     {

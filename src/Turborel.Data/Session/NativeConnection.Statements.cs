@@ -28,6 +28,7 @@ public sealed partial class NativeConnection
     /// <exception cref="TurborelException">The statement's failure, as the server reports it; a connection failure.</exception>
     public async Task<Outcome> QueryAsync(string sql, CancellationToken cancellationToken = default)
     {
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         await SendAsync(new Request.Query(sql, Autocommit, _told.Attributes), cancellationToken).ConfigureAwait(false);
         return await QueryReplyAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -49,6 +50,7 @@ public sealed partial class NativeConnection
     public async Task<Streamed> QueryIntoAsync(string sql, IRowSink sink, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(sink);
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         await SendAsync(new Request.Query(sql, Autocommit, _told.Attributes), cancellationToken).ConfigureAwait(false);
         switch (await ReceiveAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -89,6 +91,7 @@ public sealed partial class NativeConnection
     /// <exception cref="TurborelException">The server's: SQLSTATE 42000 if it is not preparable, or a <c>?</c> takes no type where it stands; a connection failure.</exception>
     public async Task<PreparedStatement> PrepareAsync(string sql, CancellationToken cancellationToken = default)
     {
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         uint number = NextStatement;
         NextStatement = unchecked(NextStatement + 1);
         await SendAsync(new Request.Prepare(number, sql), cancellationToken).ConfigureAwait(false);
@@ -108,6 +111,7 @@ public sealed partial class NativeConnection
     public async Task<Outcome> ExecuteAsync(PreparedStatement statement, IReadOnlyList<object?> values, CancellationToken cancellationToken = default)
     {
         Misuse.ThrowIfNull(statement);
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         var request = new Request.Execute(new StatementCursor(statement.Number), values, 0, Autocommit, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ExecuteReplyAsync(statement, cancellationToken).ConfigureAwait(false);
@@ -137,6 +141,7 @@ public sealed partial class NativeConnection
     {
         Misuse.ThrowIfNull(statement);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes);
         await SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -187,6 +192,7 @@ public sealed partial class NativeConnection
         Misuse.ThrowIfNull(statement);
         Needs(Capabilities.Scroll);
         NeedsUnless(cursor == 0, Capabilities.Cursors);
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
         var request = new Request.Execute(new StatementCursor(statement.Number, cursor), values, rows, ends, _told.Attributes) { Scroll = true };
         await SendAsync(request, cancellationToken).ConfigureAwait(false);

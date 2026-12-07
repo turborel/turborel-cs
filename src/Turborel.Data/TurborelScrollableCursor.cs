@@ -36,7 +36,7 @@ public sealed class TurborelScrollableCursor : IAsyncDisposable, IDisposable
         (_native, _statement, _first, _held, _opening) = (native, statement, first, held, held is null);
 
         // Its statement released as it is disposed, or, reclaimed undisposed,
-        // before the connection's next command (RULES.md D37).
+        // before the connection next prepares, executes or queries (RULES.md D37).
         native.Keep(statement, this, cursor: held is null);
     }
 

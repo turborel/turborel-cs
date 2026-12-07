@@ -19,6 +19,7 @@ public sealed partial class NativeConnection
     /// <returns>The step: a query's columns, or another statement's completion.</returns>
     internal async Task<RowsStep> BeginQueryAsync(string sql, CancellationToken cancellationToken)
     {
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         bool multi = _told.Has(Capabilities.MultiStatement);
         await SendAsync(new Request.Query(sql, Autocommit, _told.Attributes, multi), cancellationToken).ConfigureAwait(false);
         return await NextStatementAsync(cancellationToken).ConfigureAwait(false);
@@ -59,10 +60,11 @@ public sealed partial class NativeConnection
     /// <param name="rows">The most rows sent now.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>The task.</returns>
-    internal Task BeginCursorAsync(PreparedStatement statement, IReadOnlyList<object?> values, uint rows, CancellationToken cancellationToken)
+    internal async Task BeginCursorAsync(PreparedStatement statement, IReadOnlyList<object?> values, uint rows, CancellationToken cancellationToken)
     {
+        await DropLetGoAsync(cancellationToken).ConfigureAwait(false);
         bool ends = Autocommit && _told.Has(Capabilities.FetchEnds);
-        return SendAsync(new Request.Execute(new StatementCursor(statement.Number), values, rows, ends, _told.Attributes), cancellationToken);
+        await SendAsync(new Request.Execute(new StatementCursor(statement.Number), values, rows, ends, _told.Attributes), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends a Fetch of a cursor's next rows, to be read by <see cref="NextRowsAsync"/>.</summary>

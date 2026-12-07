@@ -1,7 +1,8 @@
 // The server statements the standard API's objects prepare, released as
 // the program lets go of them (RULES.md D37): a statement its owner let go
 // of, or one whose owner the garbage collector reclaimed undisposed, is
-// deallocated before the session runs the next command, so a long-lived
+// deallocated before the connection next prepares, executes or queries,
+// whoever asks, so a long-lived
 // connection never gathers the SERVER.MAX_STATEMENTS that would have the
 // server refuse the next Prepare with TB918.
 
@@ -20,7 +21,8 @@ public sealed partial class NativeConnection
     // whether a cursor of it may be open, with the session's renewals then.
     private readonly List<(PreparedStatement Statement, WeakReference<object> Owner, bool Cursor, ulong Renewals)> _kept = [];
 
-    // Each statement let go of, to be deallocated before the next command.
+    // Each statement let go of, to be deallocated before the connection
+    // next prepares, executes or queries.
     private readonly List<(PreparedStatement Statement, bool Cursor, ulong Renewals)> _letGo = [];
 
     /// <summary>Notes <paramref name="statement"/> as kept by <paramref name="owner"/>, released once it lets go, or once it is reclaimed undisposed.</summary>
@@ -35,7 +37,7 @@ public sealed partial class NativeConnection
         _kept.Add((statement, new WeakReference<object>(owner), cursor, Renewals));
     }
 
-    /// <summary>Lets go of <paramref name="statement"/>, which its owner kept: it is deallocated before the next command, unless the session was renewed since, which destroyed it.</summary>
+    /// <summary>Lets go of <paramref name="statement"/>, which its owner kept: it is deallocated before the connection next prepares, executes or queries, unless the session was renewed since, which destroyed it.</summary>
     /// <param name="statement">The statement.</param>
     internal void Forget(PreparedStatement statement)
     {

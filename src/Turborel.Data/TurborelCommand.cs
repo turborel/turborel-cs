@@ -359,8 +359,8 @@ public sealed class TurborelCommand : DbCommand
         return statement;
     }
 
-    // Lets go of the statement kept, deallocated before its session runs
-    // the next command (RULES.md D37).
+    // Lets go of the statement kept, deallocated before its session next
+    // prepares, executes or queries (RULES.md D37).
     private void Unprepare()
     {
         if (_kept is { } kept)
@@ -371,7 +371,7 @@ public sealed class TurborelCommand : DbCommand
         (_kept, _prepares) = (null, false);
     }
 
-    /// <summary>Lets go of the statement the command keeps prepared, deallocated before its connection runs the next command (RULES.md D37).</summary>
+    /// <summary>Lets go of the statement the command keeps prepared, deallocated before its connection next prepares, executes or queries (RULES.md D37).</summary>
     /// <param name="disposing">Whether it is disposed, not finalized.</param>
     protected override void Dispose(bool disposing)
     {
@@ -387,7 +387,7 @@ public sealed class TurborelCommand : DbCommand
     /// Lets go of the statement the command keeps prepared, and deallocates
     /// it, and any other its connection's commands let go of, at once, unless
     /// a reader is open on the connection, which leaves them to its next
-    /// command (RULES.md D37).
+    /// prepare, execute or query (RULES.md D37).
     /// </summary>
     /// <returns>The task.</returns>
     public override async ValueTask DisposeAsync()

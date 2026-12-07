@@ -72,9 +72,10 @@ SERVER.MAX_STATEMENTS statements on a connection, 1024 by default, so a
 statement the command lets go of is released (RULES.md D37).
 `DisposeAsync` deallocates it at once, unless a reader is open on the
 connection; `Dispose`, a new text or a new connection let go of it, and
-it is deallocated before the connection runs its next command. A command
+it is deallocated before the connection next prepares, executes or
+queries. A command
 the garbage collector reclaims undisposed lets go of it too, deallocated
-before the connection's next command. A pool's reset deallocates every
+before the connection next prepares, executes or queries. A pool's reset deallocates every
 statement of a connection given back, and a scrollable cursor releases
 its own as it is disposed or reclaimed. A
 command made by a data source's `CreateCommand` runs on a connection of
