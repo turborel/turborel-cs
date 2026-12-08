@@ -32,7 +32,10 @@ default *(extension)*. The setting `role` names the role the session
 sets as it signs in *(extension)*, and `range`, a whole number from 1,
 the range of a cluster the connection is for *(extension)*: a node that
 does not write it sends the connection on to the one that does, which
-is connected to at once. A service file holds
+is connected to at once. On a node of a cluster, each range is also a
+database named `RANGE_` and its number, so `turborel://ann@follower1/RANGE_1`
+names range 1, and a connection that names neither is of the node's
+default range. A service file holds
 sections, `[name]`, of lines `setting = value`; `#` begins a comment. A
 password file holds lines `host:port:user:password`, `*` matching
 anything and `\` escaping the character after it; it is read only if it

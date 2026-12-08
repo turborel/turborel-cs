@@ -517,9 +517,6 @@ Where the driver departs from turborel-client, the reference it follows
   from platform to platform (D28).
 - Each wait between rounds of the hosts while one refuses with 08T02 is
   1 ms at least, where turborel-client's has no floor (D29).
-- A host that refused with 08T04 is not made again in a later round of
-  the same connecting, where turborel-client's round makes it again
-  (D36).
 
 ### This driver's own
 
@@ -1028,12 +1025,11 @@ its end (D27).
 
 #### D36. Every Hello asks for `range`; a range named is followed to its writer
 
-A cluster's compute node or follower whose range keeps bounds refuses a
-Hello that does not ask for the capability `range`, before the user is
-proved, with SQLSTATE 08T04, not to be retried, as such a client would
-write keys the range no longer holds (Turborel's RULES.md D3619). So
-connecting asks for `range` with every capability but compression,
-whether or not the settings name a range. The setting `range`, or
+Asking for the capability `range` says a client reads the bounds a
+range keeps, and a client of this release asks for it whether or not it
+names a range; a Hello that does not is served alike by every node,
+whatever bounds its range keeps (Turborel's RULES.md D3619). So
+connecting asks for `range` with every capability but compression. The setting `range`, or
 TURBOREL_RANGE, a whole number from 1, names the range a connection is
 for, refused with 08001 otherwise, and is sent as Hello's attribute
 `range`, in place of any attribute of that name (D3610). A server that
@@ -1045,9 +1041,20 @@ certificate for the host the address names, as far as three times in a
 row, then the next host of the settings. An 08T03 of no detail, of an
 address with no port or an empty host, or a fourth in a row, is a
 refusal like another. Each is told by its SQLSTATE, never its SQLCODE.
-08T04 is given as the server told it and passed for the next host, and
-a round made again for another host's 08T02 does not make it again,
-where turborel-client's would.
+
+On a compute node or follower, a connection that names no database is
+of the node's default range, CLUSTER.DEFAULT_RANGE. Each range is a
+database of the node named `RANGE_` and its number, so a connection may
+name `RANGE_1` as its database. A node of several ranges with no default
+range refuses a connection that names no range and no database with
+08T05, a connection exception, not transient, its message naming the
+ranges the node serves; it is given as the server told it, and the next
+host is tried as for any refusal but 08T01. 08T04 is sent no more and
+has no meaning of its own. A transaction over ranges is the server's,
+coordinated by the node the connection reached; the driver sends its
+SQL alone, and 25007 refuses one whose branch on another range would
+change both definitions and rows, as an invalid transaction state that
+keeps the connection.
 
 
 #### D37. A command's server statement released as the program lets go of it

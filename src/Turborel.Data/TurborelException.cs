@@ -66,9 +66,6 @@ public sealed class TurborelException : DbException
     /// <summary>The SQLSTATE of a connection a node of a cluster sends on to the node that writes its range, whose address the detail gives.</summary>
     internal const string RangeElsewhere = "08T03";
 
-    /// <summary>The SQLSTATE of a connection refused, not to be retried, as its range keeps bounds and the client did not ask for <c>range</c>.</summary>
-    internal const string RangeUnread = "08T04";
-
     /// <summary>Whether <paramref name="sqlState"/> says the server serves nothing more, TBS01 or TBR04, so it is taken as gone.</summary>
     /// <param name="sqlState">The SQLSTATE.</param>
     /// <returns>Whether it does.</returns>

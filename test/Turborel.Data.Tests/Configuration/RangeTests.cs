@@ -2,13 +2,15 @@
 // D3610 and D3619) [PROTOCOL Capabilities] [CLIENT Several servers]: every
 // Hello asks for `range`; the setting `range`, a whole number from 1, is
 // Hello's attribute range; a refusal of 08T03 naming the node that writes
-// the range is followed at once, as far as three times in a row; 08T04 is
-// passed for the next host and made again in no later round.
+// the range is followed at once, as far as three times in a row; 08T05,
+// a node of several ranges with none its default, is passed for the next
+// host as any refusal is, and 08T04, no longer sent, means nothing.
 
 using System;
 using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Turborel.Data.Configuration;
 using Turborel.Data.Protocol;
@@ -21,8 +23,6 @@ namespace Turborel.Data.Tests.Configuration;
 /// <summary>Tests of the range a connection names.</summary>
 public sealed class RangeTests
 {
-    /// <summary>How long a server waits for a connection that must not come.</summary>
-    private static readonly TimeSpan Unasked = TimeSpan.FromMilliseconds(300);
 
     /// <summary>
     /// Every Hello asks for <c>range</c>, a range named or not; a range named
@@ -138,25 +138,65 @@ public sealed class RangeTests
     }
 
     /// <summary>
-    /// A refusal of 08T04, the range keeping bounds a client that asks no
-    /// <c>range</c> would not read, is given as told and passed for the next
-    /// host; when another host's 08T02 makes the round again, it is not made
-    /// again.
+    /// A refusal of 08T05, a node of several ranges with no default range
+    /// and a connection naming no range and no database, is passed for the
+    /// next host as any refusal is; the last host's is given as the server
+    /// told it, its message naming the ranges the node serves.
     /// </summary>
     /// <returns>The task.</returns>
     [Fact]
     [Verifies("[CLIENT Several servers]")]
     [Verifies("[DESIGN] D36")]
-    public async Task AnEighteenT04IsNotMadeAgain()
+    public async Task AnEighteenT05PassesToTheNextHost()
     {
-        bool again = true;
-        await using var bounded = FakeServer.Start(async peer =>
+        await using var several = FakeServer.Start(async peer =>
         {
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('E', Wire.Written(Refusal("08T05", null).Write));
+            await peer.EndAsync();
+        });
+        await using var next = FakeServer.Start(async peer =>
+        {
+            await peer.LogInAsync();
+            _ = await peer.ExpectAsync(RequestKinds.Terminate);
+        });
+        NativeConnection connection = await Settings($"127.0.0.1:{several.Port},127.0.0.1:{next.Port}").ConnectAsync(TestContext.Current.CancellationToken);
+        await connection.TerminateAsync(TestContext.Current.CancellationToken);
+        await several.PlayedAsync();
+        await next.PlayedAsync();
+
+        await using var alone = FakeServer.Start(async peer =>
+        {
+            _ = await peer.ExpectAsync(RequestKinds.Hello);
+            await peer.WriteAsync('E', Wire.Written(Refusal("08T05", null).Write));
+            await peer.EndAsync();
+        });
+        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => Settings($"127.0.0.1:{alone.Port}").ConnectAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(("08T05", -919, false, Ranges), (refused.SqlState, refused.SqlCode, refused.IsTransient, refused.Message));
+    }
+
+    /// <summary>08T04, no longer sent, has no meaning of its own: a host answering it is tried again in a later round, as any refusal is.</summary>
+    /// <returns>The task.</returns>
+    [Fact]
+    [Verifies("[CLIENT Several servers]")]
+    [Verifies("[DESIGN] D36")]
+    public async Task AnEighteenT04IsNoSpecialCase()
+    {
+        int tried = 0;
+        await using var old = FakeServer.Start(async peer =>
+        {
+            _ = Interlocked.Increment(ref tried);
             _ = await peer.ExpectAsync(RequestKinds.Hello);
             await peer.WriteAsync('E', Wire.Written(Refusal("08T04", null).Write));
             await peer.EndAsync();
-            Task<(TcpClient Client, FakeServer.Peer Peer)> accepted = peer.AcceptAsync();
-            again = await Task.WhenAny(accepted, Task.Delay(Unasked * 3)) == accepted;
+            (TcpClient client, FakeServer.Peer again) = await peer.AcceptAsync();
+            using (client)
+            {
+                _ = Interlocked.Increment(ref tried);
+                _ = await again.ExpectAsync(RequestKinds.Hello);
+                await again.WriteAsync('E', Wire.Written(Refusal("08T04", null).Write));
+                await again.EndAsync();
+            }
         });
         await using var reopening = FakeServer.Start(async peer =>
         {
@@ -171,21 +211,15 @@ public sealed class RangeTests
                 await second.EndAsync();
             }
         });
-        NativeConnection connection = await Settings($"127.0.0.1:{bounded.Port},127.0.0.1:{reopening.Port}").ConnectAsync(TestContext.Current.CancellationToken);
+        NativeConnection connection = await Settings($"127.0.0.1:{old.Port},127.0.0.1:{reopening.Port}").ConnectAsync(TestContext.Current.CancellationToken);
         await connection.TerminateAsync(TestContext.Current.CancellationToken);
+        await old.PlayedAsync();
         await reopening.PlayedAsync();
-        await bounded.PlayedAsync();
-        Assert.False(again);
-
-        await using var alone = FakeServer.Start(async peer =>
-        {
-            _ = await peer.ExpectAsync(RequestKinds.Hello);
-            await peer.WriteAsync('E', Wire.Written(Refusal("08T04", null).Write));
-            await peer.EndAsync();
-        });
-        TurborelException refused = await Assert.ThrowsAsync<TurborelException>(() => Settings($"127.0.0.1:{alone.Port}").ConnectAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(("08T04", "the range keeps bounds"), (refused.SqlState, refused.Message));
+        Assert.Equal(2, Volatile.Read(ref tried));
     }
+
+    // The message of an 08T05, naming the ranges the node serves.
+    private const string Ranges = "the node serves ranges 1 and 2, and none is its default: name one, or a database";
 
     // An 08T03 of the detail address.
     private static TurborelException SentOnTo(string? address) => new(-919, TurborelException.RangeElsewhere, "sent on") { Detail = address };
@@ -195,7 +229,7 @@ public sealed class RangeTests
     {
         SqlCode = -919,
         SqlState = state,
-        Message = state == "08T04" ? "the range keeps bounds" : "sent on",
+        Message = state == "08T05" ? Ranges : "sent on",
         Diagnostics = address is null ? null : new Diagnostics { Detail = address },
     };
 

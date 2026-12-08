@@ -87,9 +87,9 @@ internal static class Capabilities
     /// <summary>
     /// Hello's attribute <c>range</c> names the range of a cluster the
     /// connection is for, and the client reads a range's bounds (an
-    /// extension): every Hello asks for it, as a node whose range keeps
-    /// bounds refuses one that does not, with 08T04 (Turborel's RULES.md
-    /// D3610, D3619).
+    /// extension): every Hello asks for it, a range named or not, though a
+    /// Hello that does not is served alike by every node, whatever bounds
+    /// its range keeps (Turborel's RULES.md D3610, D3619).
     /// </summary>
     internal const string Range = "range";
 

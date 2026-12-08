@@ -53,11 +53,10 @@ internal static class Failover
         TlsOptions? tls = settings.Hosts.Any(h => h is TcpHost) || settings.Range is not null ? TlsOf(settings) : null;
         long began = Stopwatch.GetTimestamp();
         TimeSpan wait = TimeSpan.Zero;
-        var unread = new HashSet<ServerHost>();
         while (true)
         {
             long round = Stopwatch.GetTimestamp();
-            (NativeConnection? connection, List<(string At, TurborelException Failure)> tried) = await RoundAsync(settings, tls, unread, cancellationToken).ConfigureAwait(false);
+            (NativeConnection? connection, List<(string At, TurborelException Failure)> tried) = await RoundAsync(settings, tls, cancellationToken).ConfigureAwait(false);
             if (connection is not null)
             {
                 return connection;
@@ -107,7 +106,6 @@ internal static class Failover
     private static async Task<(NativeConnection? Connection, List<(string At, TurborelException Failure)> Tried)> RoundAsync(
         ConnectionSettings settings,
         TlsOptions? tls,
-        HashSet<ServerHost> unread,
         CancellationToken cancellationToken)
     {
         ServerHost[] hosts = [.. settings.Hosts];
@@ -125,13 +123,6 @@ internal static class Failover
                 continue;
             }
 
-            // A host that refused with 08T04, not to be retried, is made
-            // again in no later round (Turborel's RULES.md D3619).
-            if (unread.Contains(host))
-            {
-                continue;
-            }
-
             foreach ((string at, Target? target, TurborelException? unresolved) in await TargetsAsync(host, settings.Tls.ServerName, tls, cancellationToken).ConfigureAwait(false))
             {
                 try
@@ -143,11 +134,6 @@ internal static class Failover
                     if (TurborelException.SaysGone(failure.SqlState))
                     {
                         settings.Gone.Add(host);
-                    }
-
-                    if (failure.SqlState == TurborelException.RangeUnread)
-                    {
-                        _ = unread.Add(host);
                     }
 
                     tried.Add((at, failure));

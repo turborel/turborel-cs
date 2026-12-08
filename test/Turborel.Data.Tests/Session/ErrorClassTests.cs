@@ -50,6 +50,10 @@ public sealed class ErrorClassTests
         // ranges, and SET SESSION AUTHORIZATION refused.
         ("28T02", -104, true, true),
         ("28000", -104, true, true),
+
+        // A transaction over ranges whose branch would change definitions
+        // and rows: an invalid transaction state, the connection kept.
+        ("25007", -900, true, true),
     ];
 
     /// <summary>

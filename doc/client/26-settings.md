@@ -173,9 +173,13 @@ stopped, so it is taken as gone: `Gone` holds it, shared by every
 connection the settings make, a data source's pool among them, and each
 round passes it for the next host, never connecting to it again on its
 own, until the program calls `Gone.Clear()` (RULES.md D32). Every
-Hello asks for the capability `range`, as a node of a cluster whose
-range keeps bounds refuses one that does not, with 08T04, which is
-passed for the next host and made again in no later round. A node that
+Hello asks for the capability `range`, which says the client reads a
+range's bounds. On a compute node or follower of a cluster a connection
+that names no database is of the node's default range, and each range
+is a database named `RANGE_` and its number, as `RANGE_1`, which
+`database` may name. A node of several ranges with no default range
+refuses one that names no range and no database with 08T05, its message
+naming the ranges it serves, and the next host is tried. A node that
 does not write the range the settings name refuses with 08T03, the
 address of the node that does in its detail, a host and a port, an IPv6
 address in brackets: that node is connected to at once, with the same
