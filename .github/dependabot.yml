@@ -1,12 +1,15 @@
 # Updates proposed weekly, for the test packages (RULES.md D12) and the
-# workflows' actions, each pinned by its commit SHA (R-PROC-6, D4). The
-# library has no package to update (R-DEP-1).
+# workflows' actions, each pinned by its commit SHA (R-PROC-6, D4), none
+# of a release under 14 days old (R-DEP-4). The library has no package to
+# update (R-DEP-1).
 version: 2
 updates:
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 14
     labels: ["dependencies"]
     groups:
       test:
@@ -15,6 +18,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/ci"]
     groups:
       actions:
