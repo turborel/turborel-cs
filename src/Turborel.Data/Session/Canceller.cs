@@ -22,11 +22,13 @@ public sealed class Canceller
 
     private readonly Target _target;
     private readonly ReadOnlyMemory<byte> _key;
+    private readonly NativeConnection? _owner;
 
-    internal Canceller(Target target, ReadOnlyMemory<byte> key)
+    internal Canceller(Target target, ReadOnlyMemory<byte> key, NativeConnection? owner = null)
     {
         _target = target;
         _key = key;
+        _owner = owner;
     }
 
     /// <summary>Cancels the statement its connection runs, if one runs.</summary>
@@ -35,6 +37,19 @@ public sealed class Canceller
     /// <returns>The task.</returns>
     /// <exception cref="TurborelException">A connection failure if the server cannot be reached, or does not answer in time.</exception>
     public async Task CancelAsync(TimeSpan? within = null, CancellationToken cancellationToken = default)
+    {
+        // Its connection writes no request until this Cancel has ended, so
+        // it cancels no statement begun after (RULES.md D38).
+        Task sent = SendAsync(within, cancellationToken);
+        _owner?.Track(sent);
+        await sent.ConfigureAwait(false);
+    }
+
+    /// <summary>Sends the Cancel and waits for the server to close its connection, having acted on it.</summary>
+    /// <param name="within">How long each step waits; 10 seconds if null.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The task.</returns>
+    internal async Task SendAsync(TimeSpan? within, CancellationToken cancellationToken)
     {
         TimeSpan limit = within ?? CancelWithin;
         (Stream stream, _) = await _target.OpenAsync(limit, cancellationToken).ConfigureAwait(false);

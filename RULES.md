@@ -80,6 +80,7 @@ Each is told in full in [§7](#7-the-decisions).
 | D35 | Class 28 ends the connection exactly when its SQLCODE is -919 |
 | D36 | Every Hello asks for `range`; a range named is followed to its writer |
 | D37 | A command's server statement released as the program lets go of it |
+| D38 | A late Cancel never cancels another statement |
 
 ---
 
@@ -1077,6 +1078,28 @@ on a thread of their own and cannot use the connection. A refusal of such a
 Deallocate or Close is passed over. A statement a command prepares for a
 run is deallocated as the run ends, or as its reader closes, and a
 pool's reset deallocates every statement of a connection given back.
+
+
+#### D38. A late Cancel never cancels another statement
+
+Cancel names a session's key, not a statement, and the server cancels
+the statement window open as it arrives, nothing if none is
+(`txn/stop.rs`, D44 of Turborel's). A Cancel sent over a connection of
+its own races its statement's end: one that arrives after the statement
+ended, while the session runs the next, a pool's next borrower's among
+them, cancels that one. The driver sent a command's time limit's Cancel
+from a timer, and a command's `Cancel` whenever it was called, so either
+could arrive late. Now the connection keeps the runs a Cancel may mean,
+a command's from its execution until its reader closes, a batch's while
+it runs and a time limit's until the statement's first reply, and sends
+such a Cancel only while its run is under way, checked under the lock
+that ends the run. And it writes no request while a Cancel of it is in
+flight: the Canceller reads until the server closes the Cancel's
+connection, which it does once it has acted on it, so a statement begun
+after is never cancelled by it. The connection is kept, not discarded,
+and goes on after a cancel. A program that calls `Canceller.CancelAsync`
+itself cancels whatever runs when the Cancel arrives, as the protocol
+does; its connection waits for it all the same.
 
 ---
 

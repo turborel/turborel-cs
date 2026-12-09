@@ -44,6 +44,9 @@ public sealed class TurborelDataReader : DbDataReader, IDbColumnSchemaGenerator
         connection.Reader = this;
     }
 
+    /// <summary>Gets or sets what is done as the reader closes, its statement's run ended, as its command's Cancel cancels nothing after (RULES.md D38).</summary>
+    internal Action? Ended { get; set; }
+
     /// <inheritdoc/>
     public override int Depth => 0;
 
@@ -112,6 +115,7 @@ public sealed class TurborelDataReader : DbDataReader, IDbColumnSchemaGenerator
 
         _closed = true;
         _connection.Reader = null;
+        Ended?.Invoke();
         await _results.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         if (_closeConnection)
         {

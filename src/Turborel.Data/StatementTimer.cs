@@ -13,6 +13,7 @@ namespace Turborel.Data;
 /// <summary>Cancels the statement running on a connection once its time runs out.</summary>
 internal sealed class StatementTimer : IDisposable
 {
+    private readonly NativeConnection _native;
     private readonly Timer? _timer;
 
     /// <summary>Initializes a new instance of the <see cref="StatementTimer"/> class.</summary>
@@ -20,12 +21,20 @@ internal sealed class StatementTimer : IDisposable
     /// <param name="seconds">The seconds the statement may run; 0 for no limit.</param>
     internal StatementTimer(NativeConnection native, int seconds)
     {
-        if (seconds > 0 && native.Canceller is { } canceller)
+        _native = native;
+        if (seconds > 0)
         {
-            _timer = new Timer(_ => _ = canceller.CancelAsync(), null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan);
+            // Its Cancel is sent only while its run is under way, so one
+            // that fires as the statement ends cancels nothing after (RULES.md D38).
+            native.BeginRun(this);
+            _timer = new Timer(_ => _ = native.TryCancel(this), null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan);
         }
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _timer?.Dispose();
+    public void Dispose()
+    {
+        _native.EndRun(this);
+        _timer?.Dispose();
+    }
 }

@@ -126,7 +126,13 @@ once it runs out before the statement's first reply has come, a
 cursor's first rows among them, the
 statement is cancelled on the server, as `Cancel` cancels it, and fails,
 SQLSTATE TB920, the session kept. `Cancel` sends the cancel at once,
-over a connection of its own. `CommandType` is `Text` alone.
+over a connection of its own, while the command's statement runs, until
+its reader closes, and nothing after, as a batch's `Cancel` does while
+the batch runs. A Cancel names the session alone, and the server cancels
+whatever statement runs as it arrives, so the connection writes no
+request while one is in flight: once its connection has closed, the
+server has acted on it, and a statement begun after is never cancelled
+by it (RULES.md D38). The connection stays usable after a cancel. `CommandType` is `Text` alone.
 `Transaction`, if set, is the connection's transaction.
 
 ## ERRORS

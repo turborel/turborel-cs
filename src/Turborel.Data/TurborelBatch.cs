@@ -132,6 +132,9 @@ public sealed class TurborelBatch : DbBatch
 
         var prepared = new PreparedStatement?[BatchCommands.Count];
         using var timer = new StatementTimer(native, Timeout);
+
+        // Its Cancel cancels the batch while it runs, and nothing after (RULES.md D38).
+        native.BeginRun(this);
         try
         {
             Pipeline pipeline = native.Pipeline();
@@ -160,6 +163,7 @@ public sealed class TurborelBatch : DbBatch
         }
         finally
         {
+            native.EndRun(this);
             if (!native.IsLost)
             {
                 foreach (PreparedStatement statement in prepared.OfType<PreparedStatement>())
@@ -180,13 +184,7 @@ public sealed class TurborelBatch : DbBatch
     public override Task PrepareAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     /// <inheritdoc/>
-    public override void Cancel()
-    {
-        if (Connection?.Native?.Canceller is { } canceller)
-        {
-            canceller.CancelAsync().GetAwaiter().GetResult();
-        }
-    }
+    public override void Cancel() => Connection?.Native?.TryCancel(this)?.GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     protected override DbBatchCommand CreateDbBatchCommand() => new TurborelBatchCommand();

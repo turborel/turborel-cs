@@ -78,7 +78,7 @@ public sealed partial class NativeConnection : IAsyncDisposable
     } = FrameHeader.MaxBody;
 
     /// <summary>Gets what cancels the statement this connection runs, from another thread; null of a stream the program gave.</summary>
-    public Canceller? Canceller => Target is null ? null : new Canceller(Target, Key);
+    public Canceller? Canceller => Target is null ? null : new Canceller(Target, Key, this);
 
     /// <summary>Gets how long each read or write waits after the login; null for no limit.</summary>
     public TimeSpan? ReadTimeout { get; private set; }

@@ -93,6 +93,7 @@ public sealed partial class NativeConnection
     internal async Task WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
     {
         ThrowIfLost();
+        await CancelsEndedAsync().ConfigureAwait(false);
         try
         {
             await Waits.Within(

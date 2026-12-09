@@ -328,7 +328,15 @@ another thread: `CancelAsync` connects to the target again, sends Cancel
 with the key Ready gave as the connection's first and only message, and
 reads until the server closes. The statement fails with SQLCODE -920,
 SQLSTATE TB920. It gives up after 10 seconds, `CancelWithin`, or the
-limit `within` gives.
+limit `within` gives. A Cancel names the session, not a statement, and
+the server cancels whatever the session runs as it arrives, and nothing
+if it runs nothing. So the connection writes no request while a Cancel
+of its own is in flight, and a statement begun after the Cancel ended is
+never cancelled by it; the connection goes on after a cancel, the
+statement cancelled failing as said (RULES.md D38). A program calling
+`CancelAsync` itself cancels what runs when it arrives, so it cancels
+while its statement runs; the standard API's `Cancel` and a command's
+time limit cancel only while their own statement runs.
 
 ## ERRORS
 

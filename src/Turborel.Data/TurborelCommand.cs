@@ -245,9 +245,20 @@ public sealed class TurborelCommand : DbCommand
 
         // Until the statement's first reply comes, a cursor's first rows
         // among them, the time runs.
-        using var timer = new StatementTimer(native, CommandTimeout);
-        ReaderResults results = await RunAsync(native, cancellationToken).ConfigureAwait(false);
-        return new TurborelDataReader(connection, results, behavior.HasFlag(CommandBehavior.CloseConnection));
+        // Its Cancel cancels the statement while it runs, until its reader
+        // closes, and nothing after (RULES.md D38).
+        native.BeginRun(this);
+        try
+        {
+            using var timer = new StatementTimer(native, CommandTimeout);
+            ReaderResults results = await RunAsync(native, cancellationToken).ConfigureAwait(false);
+            return new TurborelDataReader(connection, results, behavior.HasFlag(CommandBehavior.CloseConnection)) { Ended = () => native.EndRun(this) };
+        }
+        catch
+        {
+            native.EndRun(this);
+            throw;
+        }
     }
 
     /// <summary>Runs the statement and reads its rows as they come.</summary>
@@ -261,13 +272,7 @@ public sealed class TurborelCommand : DbCommand
         ExecuteReaderAsync(behavior, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>Cancels the statement running, from another thread, over a connection of its own.</summary>
-    public override void Cancel()
-    {
-        if (Connection?.Native?.Canceller is { } canceller)
-        {
-            canceller.CancelAsync().GetAwaiter().GetResult();
-        }
-    }
+    public override void Cancel() => Connection?.Native?.TryCancel(this)?.GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     protected override DbParameter CreateDbParameter() => new TurborelParameter();
