@@ -333,10 +333,15 @@ the server cancels whatever the session runs as it arrives, and nothing
 if it runs nothing. So the connection writes no request while a Cancel
 of its own is in flight, and a statement begun after the Cancel ended is
 never cancelled by it; the connection goes on after a cancel, the
-statement cancelled failing as said (RULES.md D38). A program calling
-`CancelAsync` itself cancels what runs when it arrives, so it cancels
-while its statement runs; the standard API's `Cancel` and a command's
-time limit cancel only while their own statement runs.
+statement cancelled failing as said (RULES.md D38).
+
+`CancelAsync`, called directly, cancels whatever statement the session
+runs when the Cancel arrives, not the statement the program meant. A
+program calls it only while its own statement runs: called after that
+statement ended, it cancels the next one, a pool's next borrower's among
+them. A command's or batch's `Cancel` and a command's time limit check
+this themselves and send a Cancel only while their own statement runs,
+so a program that cancels through them never cancels another statement.
 
 ## ERRORS
 

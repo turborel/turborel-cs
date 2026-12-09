@@ -1099,9 +1099,10 @@ that ends the run. And it writes no request while a Cancel of it is in
 flight: the Canceller reads until the server closes the Cancel's
 connection, which it does once it has acted on it, so a statement begun
 after is never cancelled by it. The connection is kept, not discarded,
-and goes on after a cancel. A program that calls `Canceller.CancelAsync`
-itself cancels whatever runs when the Cancel arrives, as the protocol
-does; its connection waits for it all the same.
+and goes on after a cancel. `Canceller.CancelAsync`, called directly,
+cancels whatever the session runs when the Cancel arrives, as the
+protocol does, so a program calls it only while its own statement runs;
+its connection waits for it all the same.
 
 ---
 

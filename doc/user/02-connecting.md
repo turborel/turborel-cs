@@ -177,6 +177,14 @@ gave at login, and the statement fails with SQLCODE -920, SQLSTATE
 TB920. A cancel when nothing runs does nothing, as above. A cancel gives
 up after 10 seconds, or the limit its program gives.
 
+A Cancel names the session, not a statement: `CancelAsync` cancels
+whatever statement the session runs when the Cancel arrives. So a
+program calls it only while its own statement runs; called after that
+statement ended, it cancels the next one, a pool's next borrower's among
+them. A command's `Cancel` and its `CommandTimeout` send a Cancel only
+while their own statement runs, and the connection writes no statement
+while a Cancel is in flight.
+
 ## See also
 
 [Connections](../client/21-connections.md) in the API Reference;

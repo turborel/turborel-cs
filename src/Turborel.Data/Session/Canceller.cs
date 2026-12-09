@@ -31,7 +31,14 @@ public sealed class Canceller
         _owner = owner;
     }
 
-    /// <summary>Cancels the statement its connection runs, if one runs.</summary>
+    /// <summary>
+    /// Cancels whatever statement its connection runs when the Cancel
+    /// arrives, nothing if none runs. It names the session, not a
+    /// statement, so a program calls it only while its own statement runs:
+    /// called after, it cancels the next statement the connection runs, a
+    /// pool's next borrower's among them. A command's or batch's
+    /// <c>Cancel</c> is sent only while its own statement runs (RULES.md D38).
+    /// </summary>
     /// <param name="within">How long each step waits; 10 seconds if null.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>The task.</returns>
