@@ -375,7 +375,9 @@ long-term release, and .NET 11, a standard-term one, both supported
 until 2028-11-14. The package targets `net10.0` alone, which .NET 11
 runs; CI runs every test on both, the .NET 11 run rolling the tests
 forward to its runtime (`--roll-forward LatestMajor`). `global.json`
-pins the SDK to 10.0, taking its latest feature band.
+pins the SDK exactly, 10.0.404, not rolled forward: the trimming
+analyzer package each SDK brings is a direct reference in the lock files,
+and a later SDK's would break locked restore.
 
 #### D4. One command runs every check, before each commit and in CI on three platforms
 
